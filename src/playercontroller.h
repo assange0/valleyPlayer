@@ -7,6 +7,8 @@
 #include <QObject>
 #include <QSettings>
 #include <QString>
+#include <QStringList>
+#include <QUrl>
 #include <QtQml/qqmlregistration.h>
 
 #include "looppolicy.h"
@@ -54,6 +56,8 @@ class PlayerController : public QObject
     Q_PROPERTY(bool hasCover READ hasCover NOTIFY coverChanged)
     Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
     Q_PROPERTY(QString errorString READ errorString NOTIFY errorChanged)
+    Q_PROPERTY(QUrl currentUrl READ currentUrl NOTIFY currentIndexChanged)
+    Q_PROPERTY(QStringList favoriteUrls READ favoriteUrls NOTIFY favoritesChanged)
 
 public:
     // 数值与 LoopPolicy::LoopMode 一一对应；Q_ENUM 让 QML 能写
@@ -87,6 +91,8 @@ public:
     bool hasCover() const { return !m_coverImage.isNull(); }
     bool loading() const { return m_loading; }
     QString errorString() const { return m_errorString; }
+    QUrl currentUrl() const;
+    QStringList favoriteUrls() const { return m_favorites; }
 
     void setVolume(double volume);
     void setMuted(bool muted);
@@ -98,6 +104,11 @@ public:
     Q_INVOKABLE void previous();
     Q_INVOKABLE void seek(qint64 position);
     Q_INVOKABLE void cycleLoopMode();
+
+    // 收藏只存 URL key（收藏库视图不属于本轮范围），按真实曲目 URL 去重。
+    Q_INVOKABLE bool isFavorite(const QUrl &url) const;
+    // 返回操作后的收藏状态：true=已收藏，false=已取消；空 URL 原样返回 false。
+    Q_INVOKABLE bool toggleFavorite(const QUrl &url);
 
     // 无命令行参数时由 main 调用：恢复歌单和 currentIndex，但停在暂停态，
     // 不自动出声（§3.2 / M1 验收）。
@@ -121,6 +132,7 @@ signals:
     void coverChanged();
     void loadingChanged();
     void errorChanged();
+    void favoritesChanged();
 
 private:
     explicit PlayerController(QObject *parent = nullptr);
@@ -158,6 +170,7 @@ private:
     QImage m_coverImage;
     bool m_loading = false;
     QString m_errorString;
+    QStringList m_favorites;
     int m_consecutiveFailures = 0;
     bool m_handlingEndOfMedia = false;
     QList<int> m_shuffleHistory;

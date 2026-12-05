@@ -7,6 +7,7 @@
 #include <QVariant>
 #include <QQmlEngine>
 #include <QMediaMetaData>
+#include <QFileInfo>
 #include <QUrl>
 #include <QRandomGenerator>
 
@@ -15,6 +16,22 @@ namespace {
 constexpr auto kVolumeKey = "playback/volume";
 constexpr auto kMutedKey = "playback/muted";
 constexpr auto kLoopModeKey = "playback/loopMode";
+constexpr auto kFavoritesKey = "favorites/urls";
+
+// 收藏 key 与 PlaylistModel 的 canonical URL 对齐：本地文件先 canonicalFilePath，
+// 避免同一首歌经 symlink/相对路径进入收藏两次。QML 侧比较 currentUrl.toString()。
+QString favoriteKey(const QUrl &url)
+{
+    if (!url.isValid())
+        return QString();
+    if (!url.isLocalFile())
+        return url.toString();
+    const QFileInfo info(url.toLocalFile());
+    QString canonical = info.canonicalFilePath();
+    if (canonical.isEmpty())
+        canonical = info.absoluteFilePath();
+    return canonical.isEmpty() ? QString() : QUrl::fromLocalFile(canonical).toString();
+}
 
 } // namespace
 
@@ -32,6 +49,9 @@ PlayerController::PlayerController(QObject *parent)
     m_loopMode = static_cast<LoopMode>(savedMode);
     m_audio.setVolume(m_volume);
     m_audio.setMuted(m_muted);
+
+    m_favorites = m_settings.value(kFavoritesKey).toStringList();
+    m_favorites.removeDuplicates();
 
     // currentIndex 由 PlaylistModel 的 savedCurrentIndex 负责（M3 起跟歌单
     // 同一个 JSON 原子落盘）；这里不预设 current，等无参启动时 restorePausedTrack()。
@@ -301,6 +321,35 @@ void PlayerController::seek(qint64 position)
 void PlayerController::cycleLoopMode()
 {
     setLoopMode(static_cast<LoopMode>((int(m_loopMode) + 1) % 4));
+}
+
+QUrl PlayerController::currentUrl() const
+{
+    return m_playlist->urlAt(m_currentIndex);
+}
+
+bool PlayerController::isFavorite(const QUrl &url) const
+{
+    const QString key = favoriteKey(url);
+    return !key.isEmpty() && m_favorites.contains(key);
+}
+
+bool PlayerController::toggleFavorite(const QUrl &url)
+{
+    const QString key = favoriteKey(url);
+    if (key.isEmpty())
+        return false;
+
+    const bool nowFavorite = !m_favorites.contains(key);
+    if (nowFavorite)
+        m_favorites.append(key);
+    else
+        m_favorites.removeAll(key);
+
+    m_settings.setValue(kFavoritesKey, m_favorites);
+    m_settings.sync();
+    emit favoritesChanged();
+    return nowFavorite;
 }
 
 void PlayerController::restorePausedTrack()

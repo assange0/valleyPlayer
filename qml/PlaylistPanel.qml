@@ -31,6 +31,7 @@ Item {
     property string artist: ""
     property url coverSource
     property bool hasCover: false
+    property var favoriteUrls: []
 
     readonly property bool softwareRendering: GraphicsInfo.api === GraphicsInfo.Software
     readonly property int currentProxyIndex: root.filterModel && root.filterModel.proxyRow
@@ -42,6 +43,7 @@ Item {
     signal addRequested()
     signal clearRequested()
     signal collapseRequested()
+    signal favoriteToggleRequested(url url)
 
     function sourceIndex(proxyIndex) {
         if (root.filterModel && root.filterModel.sourceRow)
@@ -251,11 +253,15 @@ Item {
                     width: listView.width
                     current: index === root.currentProxyIndex
                     playing: root.playing
+                    favorite: root.favoriteUrls.indexOf(url.toString()) >= 0
                     onPlayRequested: function(trackIndex) {
                         root.playRequested(root.sourceIndex(trackIndex))
                     }
                     onRemoveRequested: function(trackIndex) {
                         root.removeRequested(root.sourceIndex(trackIndex))
+                    }
+                    onFavoriteToggleRequested: function(trackUrl) {
+                        root.favoriteToggleRequested(trackUrl)
                     }
                 }
 

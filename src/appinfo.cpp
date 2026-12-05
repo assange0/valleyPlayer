@@ -1,6 +1,7 @@
 #include "appinfo.h"
 
 #include <QCoreApplication>
+#include <QtGlobal>
 
 AppInfo::AppInfo(QObject *parent)
     : QObject(parent)
@@ -32,4 +33,9 @@ bool AppInfo::systemTraySupported() const
     // QGuiApplication，返回 false，Main 就不会实例化 labs.platform 托盘。
     QCoreApplication *app = QCoreApplication::instance();
     return app && app->inherits("QApplication");
+}
+
+bool AppInfo::nativeFrameFallback() const
+{
+    return qEnvironmentVariableIsSet("VALLEYPLAYER_NATIVE_FRAME");
 }

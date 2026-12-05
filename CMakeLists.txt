@@ -113,6 +113,8 @@ qt_add_qml_module(valleyPlayer_core
         icons/volume-low.svg
         icons/volume-mute.svg
         icons/folder-add.svg
+        icons/heart.svg
+        icons/heart-filled.svg
         icons/minus.svg
         icons/list.svg
         icons/chevron-up.svg

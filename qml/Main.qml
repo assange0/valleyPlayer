@@ -31,10 +31,16 @@ Controls.ApplicationWindow {
     property bool expanded: false
     property bool ready: false
     property bool trayAvailable: false
+    // Windows 个别驱动/远程桌面下透明无边框会出现黑底/阴影伪影；环境变量
+    // VALLEYPLAYER_NATIVE_FRAME=1 时退回系统边框（QML 无 qEnvironmentVariableIsSet，
+    // 由 AppInfo.nativeFrameFallback 读取）。Linux/macOS 永远走无边框分支。
+    readonly property bool nativeFrame: Qt.platform.os === "windows"
+        && AppInfo.nativeFrameFallback
     visible: true
     title: qsTr("Valley Player")
-    flags: Qt.FramelessWindowHint | Qt.Window
-    color: "transparent"
+    flags: root.nativeFrame ? Qt.Window
+                            : (Qt.FramelessWindowHint | Qt.Window)
+    color: root.nativeFrame ? Theme.panel : "transparent"
 
     Behavior on height {
         enabled: root.ready
@@ -57,7 +63,7 @@ Controls.ApplicationWindow {
     background: Rectangle {
         objectName: "windowBackground"
         anchors.fill: parent
-        radius: Theme.radiusWindow
+        radius: root.nativeFrame ? 0 : Theme.radiusWindow
         color: Theme.panel
     }
 
@@ -69,6 +75,7 @@ Controls.ApplicationWindow {
             Layout.fillWidth: true
             Layout.preferredHeight: 32
             expanded: root.expanded
+            showWindowButtons: !root.nativeFrame
             onExpandToggled: root.expanded = !root.expanded
             onCloseRequested: root.closeWindow()
         }
@@ -106,12 +113,16 @@ Controls.ApplicationWindow {
                     ? "image://cover/" + PlayerController.currentIndex
                     : ""
                 hasCover: PlayerController.hasCover
+                favoriteUrls: PlayerController.favoriteUrls
 
                 onPlayRequested: function(index) { PlayerController.playIndex(index) }
                 onRemoveRequested: function(index) { PlayerController.playlist.removeAt(index) }
                 onAddRequested: fileDialog.open()
                 onClearRequested: confirmDialog.open()
                 onCollapseRequested: root.expanded = false
+                onFavoriteToggleRequested: function(trackUrl) {
+                    PlayerController.toggleFavorite(trackUrl)
+                }
             }
         }
 
@@ -121,6 +132,10 @@ Controls.ApplicationWindow {
             visible: !root.expanded
             title: PlayerController.title
             artist: PlayerController.artist
+            hasTrack: PlayerController.currentIndex >= 0
+            favorite: PlayerController.favoriteUrls.indexOf(
+                PlayerController.currentUrl.toString()) >= 0
+            onFavoriteToggled: PlayerController.toggleFavorite(PlayerController.currentUrl)
         }
 
         ProgressBar {

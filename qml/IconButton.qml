@@ -80,6 +80,12 @@ Item {
                 return Theme.hover
             return "transparent"
         }
+
+        // 所有 IconButton 的 hover/pressed/checked 过渡统一 120ms，避免列表行
+        // 120ms、按钮瞬切造成同一屏两套节奏。
+        Behavior on color {
+            ColorAnimation { duration: 120 }
+        }
     }
 
     // 键盘 focus ring：只在 activeFocus 时出现，不占布局空间。

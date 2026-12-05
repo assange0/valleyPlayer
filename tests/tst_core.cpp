@@ -16,6 +16,7 @@
 #include "nameparser.h"
 #include "playlistmodel.h"
 #include "playlistfiltermodel.h"
+#include "playercontroller.h"
 
 /*
  * L1 单元测试：不启动 QML/媒体，只验证纯逻辑与 model 信号粒度。
@@ -38,6 +39,7 @@ private slots:
     void test_thousandTracksPerformance();
     void test_playlistFilterModel();
     void test_currentIndexMigration();
+    void test_favoritesRoundTripAndDedup();
 
     void test_parseFileName_data();
     void test_parseFileName();
@@ -321,6 +323,49 @@ void TestCore::test_currentIndexMigration()
     PlaylistModel model;
     QCOMPARE(model.savedCurrentIndex(), 1);
     QVERIFY(!legacy.contains(QStringLiteral("playback/currentIndex")));
+}
+
+void TestCore::test_favoritesRoundTripAndDedup()
+{
+    const QString a = createFile(QStringLiteral("Fav A.mp3"));
+    const QString b = createFile(QStringLiteral("Fav B.mp3"));
+    const QString c = createFile(QStringLiteral("Fav C.mp3"));
+    const QUrl ua = QUrl::fromLocalFile(QFileInfo(a).canonicalFilePath());
+    const QUrl ub = QUrl::fromLocalFile(QFileInfo(b).canonicalFilePath());
+    const QUrl uc = QUrl::fromLocalFile(QFileInfo(c).canonicalFilePath());
+
+    // 预置重复 key，验证构造函数加载时去重；随后再验证 toggle 写回 QSettings。
+    QSettings settings;
+    settings.setValue(QStringLiteral("favorites/urls"),
+                      QStringList{ua.toString(), ua.toString(), ub.toString()});
+    settings.sync();
+
+    PlayerController *controller = PlayerController::instance();
+    QVERIFY(controller->isFavorite(ua));
+    QVERIFY(controller->isFavorite(ub));
+    QCOMPARE(controller->favoriteUrls().size(), 2);
+
+    QVERIFY(controller->toggleFavorite(uc));
+    QVERIFY(controller->isFavorite(uc));
+    QCOMPARE(controller->favoriteUrls().count(uc.toString()), 1);
+
+    settings.sync();
+    const QStringList stored = settings.value(QStringLiteral("favorites/urls")).toStringList();
+    QVERIFY(stored.contains(uc.toString()));
+    QCOMPARE(stored.count(uc.toString()), 1);
+
+    QVERIFY(!controller->toggleFavorite(uc));
+    QVERIFY(!controller->isFavorite(uc));
+
+    // 取消再收藏不能在列表里留下重复 key。
+    QVERIFY(!controller->toggleFavorite(ua));
+    QVERIFY(controller->toggleFavorite(ua));
+    QCOMPARE(controller->favoriteUrls().count(ua.toString()), 1);
+
+    // 空 URL 不写入收藏。
+    const int before = controller->favoriteUrls().size();
+    QVERIFY(!controller->toggleFavorite(QUrl()));
+    QCOMPARE(controller->favoriteUrls().size(), before);
 }
 
 void TestCore::test_parseFileName_data()

@@ -62,6 +62,7 @@ TestCase {
     function test_hover_background() {
         mouseMove(button, 16, 16)
         tryCompare(button, "hovered", true)
+        wait(160) // color Behavior 120ms
         verify(sameColor(background.color, Theme.hover))
     }
 
@@ -69,6 +70,7 @@ TestCase {
         mouseMove(button, 16, 16)
         mousePress(button, 16, 16)
         tryCompare(button, "pressed", true)
+        wait(160) // color Behavior 120ms
         verify(sameColor(background.color, Theme.pressed))
         mouseRelease(button, 16, 16)
         tryCompare(button, "pressed", false)
@@ -80,6 +82,7 @@ TestCase {
 
         mouseClick(button, 16, 16)
         tryCompare(button, "checked", true)
+        wait(160) // color Behavior 120ms
         verify(sameColor(background.color, Theme.accent))
 
         mouseClick(button, 16, 16)
@@ -88,6 +91,7 @@ TestCase {
         // 所以显式移入再断言。
         mouseMove(button, 16, 16)
         tryCompare(button, "hovered", true)
+        wait(160) // color Behavior 120ms
         verify(sameColor(background.color, Theme.hover))
     }
 

@@ -26,9 +26,11 @@ Item {
 
     property bool current: false
     property bool playing: false
+    property bool favorite: false
 
     signal playRequested(int index)
     signal removeRequested(int index)
+    signal favoriteToggleRequested(url url)
 
     readonly property bool hovered: rowMouse.containsMouse
 
@@ -52,6 +54,11 @@ Item {
         anchors.fill: parent
         radius: Theme.radiusRow
         color: root.current || root.hovered ? Theme.hover : "transparent"
+
+        // 与 IconButton 共用 120ms 过渡：列表行/按钮的 hover 节奏一致。
+        Behavior on color {
+            ColorAnimation { duration: 120 }
+        }
     }
 
     // 当前曲左侧 3px accent 指示条。
@@ -122,6 +129,7 @@ Item {
         spacing: Theme.spacingXs
 
         Rectangle {
+            id: playingDot
             objectName: "playingDot"
             Layout.alignment: Qt.AlignVCenter
             Layout.preferredWidth: 4
@@ -129,6 +137,7 @@ Item {
             radius: 2
             color: Theme.accent
             visible: root.playing && root.current
+            opacity: 1.0
         }
 
         Text {
@@ -155,18 +164,47 @@ Item {
         }
     }
 
+    // 只有“当前曲正在播放”才跑呼吸动画；暂停/非当前行不占动画帧。
+    SequentialAnimation {
+        id: playingPulse
+        running: root.playing && root.current
+        loops: Animation.Infinite
+        NumberAnimation {
+            target: playingDot
+            property: "opacity"
+            to: 0.4
+            duration: 700
+            easing.type: Easing.InOutSine
+        }
+        NumberAnimation {
+            target: playingDot
+            property: "opacity"
+            to: 1.0
+            duration: 700
+            easing.type: Easing.InOutSine
+        }
+    }
+
     Controls.Menu {
         id: contextMenu
         objectName: "trackMenu"
 
         Controls.MenuItem {
+            objectName: "playMenuItem"
             text: qsTr("播放")
             onTriggered: root.playRequested(root.index)
         }
 
         Controls.MenuItem {
+            objectName: "removeMenuItem"
             text: qsTr("删除")
             onTriggered: root.removeRequested(root.index)
+        }
+
+        Controls.MenuItem {
+            objectName: "favoriteMenuItem"
+            text: root.favorite ? qsTr("取消收藏") : qsTr("收藏")
+            onTriggered: root.favoriteToggleRequested(root.url)
         }
     }
 }

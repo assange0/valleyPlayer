@@ -35,6 +35,7 @@ class AppInfo : public QObject
     Q_PROPERTY(QString version READ version CONSTANT)
     Q_PROPERTY(QString qtVersion READ qtVersion CONSTANT)
     Q_PROPERTY(bool systemTraySupported READ systemTraySupported CONSTANT)
+    Q_PROPERTY(bool nativeFrameFallback READ nativeFrameFallback CONSTANT)
 
 public:
     explicit AppInfo(QObject *parent = nullptr);
@@ -51,6 +52,11 @@ public:
     // QGuiApplication，若在 Main 里直接实例化托盘会打印 QCRITICAL。
     // QML 据此决定是否 Loader 激活托盘组件。
     bool systemTraySupported() const;
+
+    // Windows 个别驱动/远程桌面下透明无边框会有黑底/阴影伪影；设置
+    // VALLEYPLAYER_NATIVE_FRAME=1 时 Main 改用系统边框。QML 没有
+    // qEnvironmentVariableIsSet() 全局函数，所以在 C++ 侧暴露这个只读属性。
+    bool nativeFrameFallback() const;
 
     Q_DISABLE_COPY(AppInfo)
 };

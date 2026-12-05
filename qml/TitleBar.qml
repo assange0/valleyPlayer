@@ -20,6 +20,8 @@ Item {
     objectName: "titleBar"
     implicitHeight: 32
     property bool expanded: false
+    // Windows 系统边框回退时隐藏自绘最小化/关闭（list 键与拖拽仍保留）。
+    property bool showWindowButtons: true
     signal closeRequested()
     signal expandToggled()
 
@@ -88,6 +90,7 @@ Item {
 
             IconButton {
                 objectName: "minButton"
+                visible: root.showWindowButtons
                 tooltip: qsTr("最小化")
                 iconSource: "qrc:/qt/qml/ValleyPlayer/icons/window-min.svg"
                 iconSize: 16
@@ -99,6 +102,7 @@ Item {
 
             IconButton {
                 objectName: "closeButton"
+                visible: root.showWindowButtons
                 tooltip: qsTr("关闭")
                 iconSource: "qrc:/qt/qml/ValleyPlayer/icons/window-close.svg"
                 iconSize: 16

@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import QtQuick.Controls as Controls
 import ValleyPlayer
 
 /*
@@ -58,6 +59,19 @@ TestCase {
         mouseDoubleClickSequence(row, row.width / 2, row.height / 2)
         tryCompare(playSpy, "count", 1)
         compare(playSpy.signalArguments[0][0], 0)
+    }
+
+    function test_contextMenuHasThreeItems() {
+        const menu = findChild(row, "trackMenu")
+        verify(menu !== null)
+        compare(menu.contentData.length, 3)
+
+        const favoriteItem = findChild(row, "favoriteMenuItem")
+        verify(favoriteItem !== null)
+        compare(favoriteItem.text, qsTr("收藏"))
+
+        row.favorite = true
+        compare(favoriteItem.text, qsTr("取消收藏"))
     }
 
     function test_hoverShowsRemoveAndClickRemoves() {
