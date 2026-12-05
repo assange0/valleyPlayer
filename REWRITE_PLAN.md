@@ -458,6 +458,8 @@ bash scripts/run-tests.sh        # configure+build+ctest+qmllint 一键
 bash scripts/grab-screenshots.sh # 产出 build/screenshots/*.png
 ```
 
+> 主机工具链注意（openSUSE）：`/usr/bin/qmllint` 与 `/usr/bin/qmltestrunner` 是 **Qt5** 符号链接；Qt6 须用 `/usr/bin/qmllint6`、`/usr/bin/qmltestrunner6`（即 `/usr/lib64/qt6/bin/*`），CMake 内用 `$<TARGET_FILE:Qt6::qmltestrunner>`。脚本与手动命令禁止裸名。
+
 ### 10.9 Windows 手动验收 checklist（用户实机执行）
 
 - [ ] Qt 6.8 LTS+MSVC2022/MinGW 构建通过；windeployqt 后干净机可运行；
