@@ -1,6 +1,11 @@
 #include "playercontroller.h"
 
+#include "coverprovider.h"
+
+#include <QCoreApplication>
 #include <QJSEngine>
+#include <QVariant>
+#include <QQmlEngine>
 #include <QMediaMetaData>
 #include <QUrl>
 #include <QRandomGenerator>
@@ -71,6 +76,22 @@ PlayerController::PlayerController(QObject *parent)
 
     connect(&m_player, &QMediaPlayer::mediaStatusChanged, this,
             [this](QMediaPlayer::MediaStatus status) {
+                switch (status) {
+                case QMediaPlayer::LoadingMedia:
+                case QMediaPlayer::BufferingMedia:
+                case QMediaPlayer::StalledMedia:
+                    setLoading(true);
+                    break;
+                case QMediaPlayer::LoadedMedia:
+                case QMediaPlayer::BufferedMedia:
+                case QMediaPlayer::EndOfMedia:
+                case QMediaPlayer::InvalidMedia:
+                case QMediaPlayer::NoMedia:
+                    setLoading(false);
+                    break;
+                default:
+                    break;
+                }
                 if (status == QMediaPlayer::EndOfMedia)
                     handleEndOfMedia();
             });
@@ -91,6 +112,8 @@ PlayerController::PlayerController(QObject *parent)
                 const int newCount = m_playlist->count();
                 if (newCount == 0) {
                     m_player.stop();
+                    setLoading(false);
+                    setCoverImage(QImage());
                     setCurrentIndexInternal(-1);
                     m_position = 0;
                     emit positionChanged();
@@ -102,6 +125,8 @@ PlayerController::PlayerController(QObject *parent)
 
                 if (m_currentIndex >= first && m_currentIndex <= last) {
                     m_player.stop();
+                    setLoading(false);
+                    setCoverImage(QImage());
                     setCurrentIndexInternal(qMin(first, newCount - 1));
                     m_position = 0;
                     emit positionChanged();
@@ -135,17 +160,38 @@ PlayerController::PlayerController(QObject *parent)
 
 PlayerController *PlayerController::instance()
 {
-    // 故意用堆上的函数内 static：避免静态析构阶段 QApplication 已销毁后，
-    // QMediaPlayer/QAudioOutput 仍在析构顺序里访问多媒体后端。进程退出时由
-    // 操作系统回收，比“析构太晚”的崩溃风险更可控。
-    static PlayerController *s_instance = new PlayerController;
-    return s_instance;
+    // 为什么不是普通的函数内 static：valleyPlayer_core 是 STATIC 库，同时被
+    // app 和共享 QML plugin 链接，函数内 static 会在两个 DSO 各有一份，
+    // main 与 QML 会看到两个不同的“单例”（playlist/播放状态不互通）。
+    // 把指针挂到 QCoreApplication 的动态属性上，保证同一进程只创建一个。
+    static const char *kInstanceKey = "_valleyPlayerController";
+    QCoreApplication *app = QCoreApplication::instance();
+
+    if (app) {
+        const QVariant stored = app->property(kInstanceKey);
+        if (stored.isValid()) {
+            // 该属性只由本类写入，类型是确定的；不用 qobject_cast，避免
+            // 静态库在两个 DSO 里产生两套 metaobject 导致 cast 失败。
+            return static_cast<PlayerController *>(stored.value<QObject *>());
+        }
+    }
+
+    auto *controller = new PlayerController;
+    if (app)
+        app->setProperty(kInstanceKey, QVariant::fromValue<QObject *>(controller));
+    return controller;
 }
 
 PlayerController *PlayerController::create(QQmlEngine *qmlEngine, QJSEngine *jsEngine)
 {
-    Q_UNUSED(qmlEngine);
     PlayerController *controller = instance();
+
+    // 任何 import ValleyPlayer 的引擎（app、qmltestrunner、截图工具）都会在
+    // 单例创建时拿到 cover provider，不需要每个入口重复注册，也不依赖
+    // context property。引擎负责 delete provider。
+    if (qmlEngine)
+        qmlEngine->addImageProvider(QStringLiteral("cover"), new CoverProvider);
+
     if (jsEngine)
         jsEngine->setObjectOwnership(controller, QJSEngine::CppOwnership);
     return controller;
@@ -285,12 +331,15 @@ void PlayerController::restorePausedTrack()
     updateFallbackMetadata();
 
     // 只设 source，不 play：恢复后的正确状态是“选中并暂停”。
+    setCoverImage(QImage());
+    setLoading(true);
     m_player.setSource(m_playlist->urlAt(index));
 }
 
 void PlayerController::stop()
 {
     m_player.stop();
+    setLoading(false);
     m_consecutiveFailures = 0;
     if (m_position != 0) {
         m_position = 0;
@@ -435,6 +484,10 @@ void PlayerController::startTrack(int index, bool automatic)
     emit durationChanged();
     updateFallbackMetadata();
 
+    // 先进入 loading，mediaStatusChanged(LoadingMedia) 只是确认；APE 首开
+    // 需要 FFmpeg 建索引十几秒，QML 必须从此刻就显示加载态，而不是等状态信号。
+    setCoverImage(QImage());
+    setLoading(true);
     m_player.setSource(m_playlist->urlAt(index));
     m_player.play();
 }
@@ -469,6 +522,7 @@ void PlayerController::handleEndOfMedia()
 
 void PlayerController::handlePlaybackError(const QString &message)
 {
+    setLoading(false);
     ++m_consecutiveFailures;
     const QString baseMessage = message.trimmed().isEmpty() ? tr("播放失败") : message.trimmed();
 
@@ -523,6 +577,22 @@ void PlayerController::setMetadata(const QString &title, const QString &artist, 
     }
 }
 
+void PlayerController::setCoverImage(const QImage &cover)
+{
+    if (m_coverImage == cover)
+        return;
+    m_coverImage = cover;
+    emit coverChanged();
+}
+
+void PlayerController::setLoading(bool loading)
+{
+    if (m_loading == loading)
+        return;
+    m_loading = loading;
+    emit loadingChanged();
+}
+
 void PlayerController::updateFallbackMetadata()
 {
     if (m_currentIndex < 0 || m_currentIndex >= m_playlist->count()) {
@@ -552,4 +622,22 @@ void PlayerController::applyMetaData()
         artist = m_playlist->artistAt(m_currentIndex);
 
     setMetadata(title, artist, album);
+
+    // 封面优先内嵌 CoverArtImage（大图），缺失时回退 ThumbnailImage；
+    // 两者都没有就返回空 QImage，让 CoverZone 显示 app.svg 占位。
+    QImage cover;
+    const QVariant coverVariant = metadata.value(QMediaMetaData::CoverArtImage);
+    if (coverVariant.canConvert<QImage>())
+        cover = coverVariant.value<QImage>();
+    if (cover.isNull()) {
+        // Qt 6.12 把 ThumbnailImage 标记为 deprecated，但方案要求它作为
+        // CoverArtImage 的 fallback；局部关闭 deprecation 警告，保留行为。
+        QT_WARNING_PUSH
+        QT_WARNING_DISABLE_DEPRECATED
+        const QVariant thumbnailVariant = metadata.value(QMediaMetaData::ThumbnailImage);
+        if (thumbnailVariant.canConvert<QImage>())
+            cover = thumbnailVariant.value<QImage>();
+        QT_WARNING_POP
+    }
+    setCoverImage(cover);
 }

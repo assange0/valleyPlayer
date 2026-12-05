@@ -34,6 +34,7 @@ class AppInfo : public QObject
     Q_PROPERTY(QString name READ name CONSTANT)
     Q_PROPERTY(QString version READ version CONSTANT)
     Q_PROPERTY(QString qtVersion READ qtVersion CONSTANT)
+    Q_PROPERTY(bool systemTraySupported READ systemTraySupported CONSTANT)
 
 public:
     explicit AppInfo(QObject *parent = nullptr);
@@ -44,6 +45,12 @@ public:
     QString version() const;
     // 运行时 Qt 版本，排查发行版差异时很有用
     QString qtVersion() const;
+
+    // Qt.labs.platform 的 SystemTrayIcon/Menu 在没有原生实现的平台会回退
+    // QtWidgets，构造时要求 QApplication；qmltestrunner / 截图工具是
+    // QGuiApplication，若在 Main 里直接实例化托盘会打印 QCRITICAL。
+    // QML 据此决定是否 Loader 激活托盘组件。
+    bool systemTraySupported() const;
 
     Q_DISABLE_COPY(AppInfo)
 };

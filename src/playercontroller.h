@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QAudioOutput>
+#include <QImage>
 #include <QList>
 #include <QMediaPlayer>
 #include <QObject>
@@ -49,6 +50,9 @@ class PlayerController : public QObject
     Q_PROPERTY(QString title READ title NOTIFY titleChanged)
     Q_PROPERTY(QString artist READ artist NOTIFY artistChanged)
     Q_PROPERTY(QString album READ album NOTIFY albumChanged)
+    Q_PROPERTY(QImage coverImage READ coverImage NOTIFY coverChanged)
+    Q_PROPERTY(bool hasCover READ hasCover NOTIFY coverChanged)
+    Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
     Q_PROPERTY(QString errorString READ errorString NOTIFY errorChanged)
 
 public:
@@ -79,6 +83,9 @@ public:
     QString title() const { return m_title; }
     QString artist() const { return m_artist; }
     QString album() const { return m_album; }
+    QImage coverImage() const { return m_coverImage; }
+    bool hasCover() const { return !m_coverImage.isNull(); }
+    bool loading() const { return m_loading; }
     QString errorString() const { return m_errorString; }
 
     void setVolume(double volume);
@@ -111,6 +118,8 @@ signals:
     void titleChanged();
     void artistChanged();
     void albumChanged();
+    void coverChanged();
+    void loadingChanged();
     void errorChanged();
 
 private:
@@ -125,6 +134,8 @@ private:
     void handlePlaybackError(const QString &message);
     void setCurrentIndexInternal(int index);
     void setMetadata(const QString &title, const QString &artist, const QString &album);
+    void setCoverImage(const QImage &cover);
+    void setLoading(bool loading);
     void updateFallbackMetadata();
     void applyMetaData();
 
@@ -144,6 +155,8 @@ private:
     QString m_title;
     QString m_artist;
     QString m_album;
+    QImage m_coverImage;
+    bool m_loading = false;
     QString m_errorString;
     int m_consecutiveFailures = 0;
     bool m_handlingEndOfMedia = false;

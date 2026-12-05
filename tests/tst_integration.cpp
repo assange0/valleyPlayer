@@ -139,6 +139,7 @@ void TestIntegration::test_playbackFormats()
     const int index = m_controller->playlist()->addUrls({QUrl::fromLocalFile(path)});
     QCOMPARE(index, 0);
     m_controller->playIndex(0);
+    QVERIFY2(m_controller->loading(), "loading must be true immediately after playIndex");
 
     QTRY_VERIFY_WITH_TIMEOUT(m_controller->playing(), 5000);
     QTRY_VERIFY_WITH_TIMEOUT(m_controller->duration() > 0, 5000);
@@ -148,6 +149,14 @@ void TestIntegration::test_playbackFormats()
     QVERIFY2(m_controller->errorString().isEmpty(),
              qPrintable(QStringLiteral("Unexpected playback error for %1: %2")
                             .arg(path, m_controller->errorString())));
+    QTRY_VERIFY_WITH_TIMEOUT(!m_controller->loading(), 5000);
+
+    // 安琴 - 传奇.mp3 带内嵌 PNG 封面；验证 M2 的 coverImage/hasCover。
+    if (path.endsWith(QStringLiteral(".mp3"))) {
+        QTRY_VERIFY_WITH_TIMEOUT(m_controller->hasCover(), 5000);
+        QVERIFY(!m_controller->coverImage().isNull());
+        QVERIFY(m_controller->coverImage().width() > 0);
+    }
 
     m_controller->stop();
 }

@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 // Controls 必须起别名：它自带一个 ProgressBar，会与本模块的 ProgressBar 重名。
 import QtQuick.Controls as Controls
@@ -6,16 +8,16 @@ import Qt.labs.platform as Platform
 import QtCore
 
 /*
- * Main —— 无边框 + 透明背景的迷你窗（M1 播放闭环）。
+ * Main —— 无边框 + 透明背景的迷你窗（M2 完整 UI）。
  *
  * 结构：
  *   TitleBar 32
- *   CoverZone 占位（M2：封面 + MultiEffect 模糊 + scrim）
+ *   CoverZone flex（封面 + MultiEffect 模糊环境光 + scrim + 空态/加载态）
  *   NowPlaying 56 / ProgressBar 28 / TransportBar 84
  *
  * QML 只做展示：播放状态全部来自 PlayerController 单例，组件本身只收属性、
- * 发意图信号。FileDialog 负责原生多选添加，Toast 独立展示错误。
- * M0 的占位区换成真实的播放控制，但 CoverZone 仍是占位，等 M2 做视觉。
+ * 发意图信号。FileDialog 负责原生多选添加，Toast 独立展示错误；关闭键的
+ * 托盘/退出语义集中在本文件，TitleBar 只发 closeRequested。
  */
 Controls.ApplicationWindow {
     id: root
@@ -23,6 +25,7 @@ Controls.ApplicationWindow {
     objectName: "mainWindow"
     width: 440
     height: 480
+    property bool trayAvailable: false
     visible: true
     title: qsTr("Valley Player")
     flags: Qt.FramelessWindowHint | Qt.Window
@@ -42,14 +45,18 @@ Controls.ApplicationWindow {
         TitleBar {
             Layout.fillWidth: true
             Layout.preferredHeight: 32
+            onCloseRequested: root.closeWindow()
         }
 
-        // M2 在这里放 CoverZone：封面圆角卡 + MultiEffect 模糊 + scrim。
-        // M1 先保留 flex 占位，保证标题栏/播放区高度结构正确。
-        Item {
-            objectName: "coverZonePlaceholder"
+        CoverZone {
             Layout.fillWidth: true
             Layout.fillHeight: true
+            coverSource: PlayerController.hasCover
+                ? "image://cover/" + PlayerController.currentIndex
+                : ""
+            empty: PlayerController.playlist.count === 0
+            loading: PlayerController.loading
+            onAddRequested: fileDialog.open()
         }
 
         NowPlaying {
@@ -93,8 +100,24 @@ Controls.ApplicationWindow {
         }
     }
 
-    // 快捷键只做 M1 门禁要求的两项；其余（seek/音量/N/P/M/Ctrl+L）
-    // 按 §4.4 在 M2/M3 补齐，避免现在出现“有提示但无实现”的键。
+    // ---- 窗口语义：托盘可用则收托盘；不可用则关闭=退出、Ctrl+W=最小化 ----
+    function closeWindow() {
+        // GNOME 无 AppIndicator 扩展时 SystemTrayIcon.available === false，
+        // 此时把窗口 hide 会让用户找不回来，必须退化为真正退出/最小化。
+        if (root.trayAvailable)
+            root.hide()
+        else
+            Qt.quit()
+    }
+
+    function hideToTrayOrMinimize() {
+        if (root.trayAvailable)
+            root.hide()
+        else
+            root.showMinimized()
+    }
+
+    // ---- §4.4 快捷键（Ctrl+L / Esc 的展开态属于 M3）----
     Shortcut {
         sequence: "Space"
         autoRepeat: false
@@ -102,9 +125,105 @@ Controls.ApplicationWindow {
     }
 
     Shortcut {
+        sequence: "Left"
+        autoRepeat: false
+        onActivated: PlayerController.seek(PlayerController.position - 5000)
+    }
+
+    Shortcut {
+        sequence: "Right"
+        autoRepeat: false
+        onActivated: PlayerController.seek(PlayerController.position + 5000)
+    }
+
+    Shortcut {
+        sequence: "Up"
+        autoRepeat: false
+        onActivated: PlayerController.volume = PlayerController.volume + 0.05
+    }
+
+    Shortcut {
+        sequence: "Down"
+        autoRepeat: false
+        onActivated: PlayerController.volume = PlayerController.volume - 0.05
+    }
+
+    Shortcut {
+        sequence: "M"
+        autoRepeat: false
+        onActivated: PlayerController.muted = !PlayerController.muted
+    }
+
+    Shortcut {
+        sequence: "N"
+        autoRepeat: false
+        onActivated: PlayerController.next()
+    }
+
+    Shortcut {
+        sequence: "P"
+        autoRepeat: false
+        onActivated: PlayerController.previous()
+    }
+
+    Shortcut {
         sequence: "Ctrl+O"
         autoRepeat: false
         onActivated: fileDialog.open()
+    }
+
+    Shortcut {
+        sequence: "Ctrl+W"
+        autoRepeat: false
+        onActivated: root.hideToTrayOrMinimize()
+    }
+
+    Shortcut {
+        sequence: "Ctrl+Q"
+        autoRepeat: false
+        onActivated: Qt.quit()
+    }
+
+    // ---- 托盘：先判断宿主是否 QApplication，再懒加载 labs.platform 组件 ----
+    // qmltestrunner / 截图工具是 QGuiApplication，直接实例化 SystemTrayIcon
+    // 会因为没有 QtWidgets 回退而打印 "No native SystemTrayIcon" 的 QCRITICAL。
+    // Loader 在测试里不激活，app 里激活；available 仍由平台决定。
+    Loader {
+        id: trayLoader
+        active: AppInfo.systemTraySupported
+        sourceComponent: Component {
+            Platform.SystemTrayIcon {
+                objectName: "trayIcon"
+                visible: available
+                Component.onCompleted: root.trayAvailable = available
+                icon.source: "qrc:/qt/qml/ValleyPlayer/icons/app.svg"
+                tooltip: qsTr("Valley Player")
+
+                menu: Platform.Menu {
+                    Platform.MenuItem {
+                        text: PlayerController.playing ? qsTr("暂停") : qsTr("播放")
+                        onTriggered: PlayerController.toggle()
+                    }
+                    Platform.MenuItem {
+                        text: qsTr("下一首")
+                        onTriggered: PlayerController.next()
+                    }
+                    Platform.MenuItem {
+                        text: qsTr("退出")
+                        onTriggered: Qt.quit()
+                    }
+                }
+
+                onActivated: function(reason) {
+                    if (reason === Platform.SystemTrayIcon.Trigger
+                            || reason === Platform.SystemTrayIcon.DoubleClick) {
+                        root.show()
+                        root.raise()
+                        root.requestActivate()
+                    }
+                }
+            }
+        }
     }
 
     // Qt.labs.platform 的原生 FileDialog：多选音频文件。M1 用 files（list<url>），

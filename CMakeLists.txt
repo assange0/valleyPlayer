@@ -12,9 +12,9 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 # QuickEffects（QtQuick.Effects / MultiEffect）在部分发行版的 CMake 打包里只有
 # QML 插件而没有 Qt6QuickEffectsConfig.cmake（本机 openSUSE Tumbleweed 即如此）。
-# 因此主力组件用 REQUIRED，QuickEffects 单独可选探测：M1 不使用 MultiEffect；
-# 到 M2 真正 `import QtQuick.Effects` 时，QML 插件由 qt6-declarative-imports 提供，
-# 能探测到 C++ 目标时再链接，避免发行版差异直接把构建卡死。
+# M2 的 CoverZone 已 `import QtQuick.Effects`，但 MultiEffect 是纯 QML 插件，
+# 由 qt6-declarative-imports 在运行时提供，不需要 C++ 链接；能探测到
+# Qt6::QuickEffects 目标时再链接，避免发行版差异把构建卡死。
 find_package(Qt6 6.5 REQUIRED COMPONENTS
     Core Gui Qml Quick QuickControls2 Multimedia Svg Widgets Test QuickTest)
 find_package(Qt6 6.5 QUIET COMPONENTS QuickEffects)
@@ -53,6 +53,8 @@ qt_add_library(valleyPlayer_core STATIC)
 target_sources(valleyPlayer_core PRIVATE
     src/appinfo.cpp
     src/appinfo.h
+    src/coverprovider.cpp
+    src/coverprovider.h
     src/looppolicy.cpp
     src/looppolicy.h
     src/nameparser.cpp
@@ -64,7 +66,7 @@ target_sources(valleyPlayer_core PRIVATE
 )
 # core 的 C++ 对象（PlayerController）依赖 Qt Multimedia；PUBLIC 使静态库的
 # 使用方（app、coreplugin、tst_core/tst_integration）一并获得链接依赖。
-target_link_libraries(valleyPlayer_core PUBLIC Qt6::Multimedia)
+target_link_libraries(valleyPlayer_core PUBLIC Qt6::Multimedia Qt6::Quick)
 # qmltyperegistrar 生成的文件用 #include <appinfo.h> 找 QML_ELEMENT 类型；
 # 把 src 加进 include path，类型注册代码才能编译。
 target_include_directories(valleyPlayer_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -87,6 +89,8 @@ qt_add_qml_module(valleyPlayer_core
         qml/ProgressBar.qml
         qml/VolumeControl.qml
         qml/TransportBar.qml
+        qml/CoverZone.qml
+        qml/EmptyState.qml
         qml/Toast.qml
     RESOURCES
         icons/app.svg
@@ -130,10 +134,26 @@ target_link_libraries(valleyPlayer PRIVATE
 # 关掉 app 的 import scan，运行时仍由共享 plugin 正常注册类型。
 set_target_properties(valleyPlayer PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
 
-# QuickEffects 只在发行版提供 CMake 目标时链接；M1 不使用 MultiEffect，没有也不影响构建。
+# QuickEffects 只在发行版提供 CMake 目标时链接；M2 的 MultiEffect 走 QML 插件，
+# 没有该 CMake 目标也不影响构建与运行。
 if(TARGET Qt6::QuickEffects)
     target_link_libraries(valleyPlayer PRIVATE Qt6::QuickEffects)
 endif()
+
+
+# ---------------------------------------------------------------------------
+# L4 截图工具：offscreen 渲染 Main，产出 build/screenshots/{mini,empty,error}.png
+# 不是 ctest；由 scripts/grab-screenshots.sh 调用，供 lead 做视觉验收。
+# ---------------------------------------------------------------------------
+qt_add_executable(grab_screenshots
+    tools/screenshot_tool.cpp
+)
+target_link_libraries(grab_screenshots PRIVATE
+    valleyPlayer_core
+    Qt6::Quick
+    Qt6::Gui
+)
+set_target_properties(grab_screenshots PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
 
 # ---------------------------------------------------------------------------
 # 测试

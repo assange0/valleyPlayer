@@ -18,6 +18,7 @@ Item {
 
     objectName: "titleBar"
     implicitHeight: 32
+    signal closeRequested()
 
     // Window.window 是 attached property，拿到本 Item 所在的顶层窗口。
     readonly property var targetWindow: Window.window
@@ -88,9 +89,9 @@ Item {
                 iconSource: "qrc:/qt/qml/ValleyPlayer/icons/window-close.svg"
                 iconSize: 16
                 onClicked: {
-                    // M0 语义：关闭 = 退出。M2 接托盘后改为“托盘可用则隐藏窗口，
-                    // 否则退出”，并遵循 SystemTrayIcon.available 的降级规则。
-                    Qt.quit()
+                    // 关闭语义由 Main 决定：托盘可用=收托盘，否则=退出。
+                    // TitleBar 只发意图，避免这个可复用组件直接结束应用。
+                    root.closeRequested()
                 }
             }
         }
