@@ -14,12 +14,11 @@
 *.lib
 *.exp
 
-# ========================
-# Qt 生成文件
-# ========================
-object_script.*.Release
-object_script.*.Debug
-*_plugin_import.cpp
+# CMake build tree
+/build/
+
+# Qt-es
+
 /.qmake.cache
 /.qmake.stash
 *.pro.user
