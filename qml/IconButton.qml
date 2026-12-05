@@ -20,6 +20,9 @@ Item {
     property string tooltip: ""
     property bool checkable: false
     property bool checked: false
+    // 默认点击自动翻转 checked；当调用方把 checked 绑定到外部状态时（如
+    // TitleBar 的展开键），必须设 autoToggle: false，否则 JS 赋值会打断绑定。
+    property bool autoToggle: true
     property bool accentActive: false
     property int iconSize: 20
 
@@ -48,7 +51,7 @@ Item {
     function activate() {
         if (!root.enabled)
             return
-        if (root.checkable)
+        if (root.checkable && root.autoToggle)
             root.checked = !root.checked
         root.clicked()
     }

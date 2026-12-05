@@ -5,8 +5,9 @@ import QtQuick.Window
 /*
  * TitleBar —— 32px 高的无边框窗口标题栏。
  *
- * 左：app 图标 + 名称；中：空白拖拽区；右：最小化 / 关闭。
- * 列表键属于 M3 的展开态，M0 不放，避免出现无功能的假按钮。
+ * 左：app 图标 + 名称；中：空白拖拽区；右：列表/最小化/关闭。
+ * 列表键是 M3 双态的开关：checkable + checked 绑定 expanded，点击只发
+ * expandToggled，具体 expanded 状态由 Main 统一管理（和 Ctrl+L 同一语义）。
  *
  * 拖动为什么用 startSystemMove()：Qt6 原生把移动交给窗口系统（Wayland 走
  * xdg-toplevel move，X11/Windows 同理），系统能正确处理多屏缩放、贴边和
@@ -18,7 +19,9 @@ Item {
 
     objectName: "titleBar"
     implicitHeight: 32
+    property bool expanded: false
     signal closeRequested()
+    signal expandToggled()
 
     // Window.window 是 attached property，拿到本 Item 所在的顶层窗口。
     readonly property var targetWindow: Window.window
@@ -71,6 +74,17 @@ Item {
         // ---- 右侧窗口控制：常驻可见，不藏进菜单/Drawer ----
         RowLayout {
             spacing: Theme.spacingXs
+
+            IconButton {
+                objectName: "listButton"
+                checkable: true
+                autoToggle: false
+                checked: root.expanded
+                iconSize: 18
+                iconSource: "qrc:/qt/qml/ValleyPlayer/icons/list.svg"
+                tooltip: root.expanded ? qsTr("收起列表") : qsTr("展开列表")
+                onClicked: root.expandToggled()
+            }
 
             IconButton {
                 objectName: "minButton"

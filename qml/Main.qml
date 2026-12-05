@@ -8,28 +8,51 @@ import Qt.labs.platform as Platform
 import QtCore
 
 /*
- * Main —— 无边框 + 透明背景的迷你窗（M2 完整 UI）。
+ * Main —— 无边框双态窗口（M3）。
  *
- * 结构：
- *   TitleBar 32
- *   CoverZone flex（封面 + MultiEffect 模糊环境光 + scrim + 空态/加载态）
- *   NowPlaying 56 / ProgressBar 28 / TransportBar 84
+ * mini 440×480：TitleBar / CoverZone / NowPlaying / ProgressBar / TransportBar。
+ * expanded 440×760：上区换成 PlaylistPanel（缩略条+搜索+列表+脚栏），
+ * NowPlaying 整行隐藏，下区播放控制共用。
  *
- * QML 只做展示：播放状态全部来自 PlayerController 单例，组件本身只收属性、
- * 发意图信号。FileDialog 负责原生多选添加，Toast 独立展示错误；关闭键的
- * 托盘/退出语义集中在本文件，TitleBar 只发 closeRequested。
+ * 双态用 Settings(category:"window") 持久化 expanded/x/y；高度用
+ * NumberAnimation 220ms OutCubic。ready 在 Component.onCompleted 后才置 true，
+ * 否则 QtCore.Settings 恢复 expanded=true 时会从 480 动画到 760（启动闪烁）。
+ *
+ * QML 只做展示：播放状态全部来自 PlayerController 单例。搜索用
+ * PlaylistFilterModel 代理，歌单本身仍是 PlayerController.playlist，避免
+ * 过滤后的 index 与真实播放下标错位。
  */
 Controls.ApplicationWindow {
     id: root
 
     objectName: "mainWindow"
     width: 440
-    height: 480
+    height: root.expanded ? 760 : 480
+    property bool expanded: false
+    property bool ready: false
     property bool trayAvailable: false
     visible: true
     title: qsTr("Valley Player")
     flags: Qt.FramelessWindowHint | Qt.Window
     color: "transparent"
+
+    Behavior on height {
+        enabled: root.ready
+        NumberAnimation {
+            duration: 220
+            easing.type: Easing.OutCubic
+        }
+    }
+
+    Component.onCompleted: root.ready = true
+
+    Settings {
+        id: windowSettings
+        category: "window"
+        property alias expanded: root.expanded
+        property alias x: root.x
+        property alias y: root.y
+    }
 
     background: Rectangle {
         objectName: "windowBackground"
@@ -45,23 +68,57 @@ Controls.ApplicationWindow {
         TitleBar {
             Layout.fillWidth: true
             Layout.preferredHeight: 32
+            expanded: root.expanded
+            onExpandToggled: root.expanded = !root.expanded
             onCloseRequested: root.closeWindow()
         }
 
-        CoverZone {
+        // 上区双态：StackLayout 只显示当前页，且两页都保持自己的布局尺寸。
+        StackLayout {
+            objectName: "upperStack"
             Layout.fillWidth: true
             Layout.fillHeight: true
-            coverSource: PlayerController.hasCover
-                ? "image://cover/" + PlayerController.currentIndex
-                : ""
-            empty: PlayerController.playlist.count === 0
-            loading: PlayerController.loading
-            onAddRequested: fileDialog.open()
+            currentIndex: root.expanded ? 1 : 0
+
+            CoverZone {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                coverSource: PlayerController.hasCover
+                    ? "image://cover/" + PlayerController.currentIndex
+                    : ""
+                empty: PlayerController.playlist.count === 0
+                loading: PlayerController.loading
+                onAddRequested: fileDialog.open()
+                onExpandRequested: root.expanded = true
+            }
+
+            PlaylistPanel {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                filterModel: playlistFilterModel
+                count: PlayerController.playlist.count
+                totalDuration: PlayerController.playlist.totalDuration
+                currentIndex: PlayerController.currentIndex
+                playing: PlayerController.playing
+                title: PlayerController.title
+                artist: PlayerController.artist
+                coverSource: PlayerController.hasCover
+                    ? "image://cover/" + PlayerController.currentIndex
+                    : ""
+                hasCover: PlayerController.hasCover
+
+                onPlayRequested: function(index) { PlayerController.playIndex(index) }
+                onRemoveRequested: function(index) { PlayerController.playlist.removeAt(index) }
+                onAddRequested: fileDialog.open()
+                onClearRequested: confirmDialog.open()
+                onCollapseRequested: root.expanded = false
+            }
         }
 
         NowPlaying {
             Layout.fillWidth: true
-            Layout.preferredHeight: 56
+            Layout.preferredHeight: root.expanded ? 0 : 56
+            visible: !root.expanded
             title: PlayerController.title
             artist: PlayerController.artist
         }
@@ -100,6 +157,14 @@ Controls.ApplicationWindow {
         }
     }
 
+    // 过滤代理与全量歌单分离：filtered index 只用于 UI 行；PlaylistPanel
+    // 在发 playRequested/removeRequested 前用 sourceRow() 换回真实歌单行号。
+    PlaylistFilterModel {
+        id: playlistFilterModel
+        objectName: "playlistFilterModel"
+        sourceModel: PlayerController.playlist
+    }
+
     // ---- 窗口语义：托盘可用则收托盘；不可用则关闭=退出、Ctrl+W=最小化 ----
     function closeWindow() {
         // GNOME 无 AppIndicator 扩展时 SystemTrayIcon.available === false，
@@ -117,7 +182,7 @@ Controls.ApplicationWindow {
             root.showMinimized()
     }
 
-    // ---- §4.4 快捷键（Ctrl+L / Esc 的展开态属于 M3）----
+    // ---- §4.4 快捷键 ----
     Shortcut {
         sequence: "Space"
         autoRepeat: false
@@ -170,6 +235,19 @@ Controls.ApplicationWindow {
         sequence: "Ctrl+O"
         autoRepeat: false
         onActivated: fileDialog.open()
+    }
+
+    Shortcut {
+        sequence: "Ctrl+L"
+        autoRepeat: false
+        onActivated: root.expanded = !root.expanded
+    }
+
+    Shortcut {
+        sequence: "Esc"
+        enabled: root.expanded
+        autoRepeat: false
+        onActivated: root.expanded = false
     }
 
     Shortcut {
@@ -226,6 +304,47 @@ Controls.ApplicationWindow {
         }
     }
 
+    // ---- 清空确认 ----
+    ConfirmDialog {
+        id: confirmDialog
+        count: PlayerController.playlist.count
+        onCleared: PlayerController.playlist.clear()
+    }
+
+    // ---- 整窗拖拽加歌（EmptyState 的“拖入”从 M3 起名副其实）----
+    DropArea {
+        id: dropArea
+        objectName: "dropArea"
+        anchors.fill: parent
+        z: 60
+        keys: ["text/uri-list"]
+
+        onDropped: function(drop) {
+            const first = PlayerController.playlist.addUrls(drop.urls)
+            if (first >= 0 && PlayerController.currentIndex < 0)
+                PlayerController.playIndex(first)
+        }
+    }
+
+    Rectangle {
+        objectName: "dropOverlay"
+        anchors.fill: parent
+        z: 50
+        visible: dropArea.containsDrag
+        color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.10)
+        radius: Theme.radiusWindow
+        border.width: 2
+        border.color: Theme.accent
+
+        Text {
+            anchors.centerIn: parent
+            text: qsTr("松开添加")
+            color: Theme.ink
+            font.pixelSize: Theme.fontBody
+            font.weight: Theme.fontWeightSemibold
+        }
+    }
+
     // Qt.labs.platform 的原生 FileDialog：多选音频文件。M1 用 files（list<url>），
     // 选中后加到 controller 持有的 playlist；若当前无曲目则播放第一首新增曲。
     Platform.FileDialog {
@@ -260,6 +379,7 @@ Controls.ApplicationWindow {
         id: toast
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 92
+        // 84 transport + 28 progress + 8 gap：Toast 浮在进度条上方，不再压住它。
+        anchors.bottomMargin: 120
     }
 }

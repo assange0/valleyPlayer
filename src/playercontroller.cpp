@@ -15,7 +15,6 @@ namespace {
 constexpr auto kVolumeKey = "playback/volume";
 constexpr auto kMutedKey = "playback/muted";
 constexpr auto kLoopModeKey = "playback/loopMode";
-constexpr auto kCurrentIndexKey = "playback/currentIndex";
 
 } // namespace
 
@@ -34,8 +33,9 @@ PlayerController::PlayerController(QObject *parent)
     m_audio.setVolume(m_volume);
     m_audio.setMuted(m_muted);
 
-    const int savedIndex = m_settings.value(kCurrentIndexKey, -1).toInt();
-    m_currentIndex = (savedIndex >= 0 && savedIndex < m_playlist->count()) ? savedIndex : -1;
+    // currentIndex 由 PlaylistModel 的 savedCurrentIndex 负责（M3 起跟歌单
+    // 同一个 JSON 原子落盘）；这里不预设 current，等无参启动时 restorePausedTrack()。
+    m_currentIndex = -1;
 
     connect(&m_player, &QMediaPlayer::positionChanged, this, [this](qint64 position) {
         // 真正有播放进度才算“加载成功”。仅 LoadedMedia/PlayingState 不足以
@@ -312,7 +312,7 @@ void PlayerController::restorePausedTrack()
         return;
     }
 
-    int index = m_settings.value(kCurrentIndexKey, -1).toInt();
+    int index = m_playlist->savedCurrentIndex();
     if (index < 0 || index >= count)
         index = 0;
 
@@ -524,11 +524,17 @@ void PlayerController::handlePlaybackError(const QString &message)
 {
     setLoading(false);
     ++m_consecutiveFailures;
-    const QString baseMessage = message.trimmed().isEmpty() ? tr("播放失败") : message.trimmed();
+    const QString backendMessage = message.trimmed();
+    // 后端（FFmpeg）给的是英文原文；界面只展示中文摘要，原文仅作为“播放失败：”
+    // 的补充，避免用户看到裸的 “Could not open file”。
+    const QString baseMessage = backendMessage.isEmpty()
+        ? tr("播放失败")
+        : tr("播放失败：%1").arg(backendMessage);
 
     if (m_consecutiveFailures >= 3) {
         // 防止旧代码那种“坏文件死循环”：连续三首失败后停住并保留错误位。
-        m_errorString = tr("连续播放失败，已停止：%1").arg(baseMessage);
+        // 这里不再拼接 backendMessage，避免中文提示后面跟一长串英文。
+        m_errorString = tr("连续播放失败，已停止");
         emit errorChanged();
         m_player.stop();
         return;
@@ -551,14 +557,15 @@ void PlayerController::handlePlaybackError(const QString &message)
 
 void PlayerController::setCurrentIndexInternal(int index)
 {
+    // 即使下标没变也同步 savedCurrentIndex：清空歌单时 current 可能已经是 -1，
+    // 但 model 里仍残留上次的下标，需要写回 -1 才能让下次启动不选幽灵曲目。
+    m_playlist->setSavedCurrentIndex(index);
+
     if (m_currentIndex == index)
         return;
 
     m_currentIndex = index;
     emit currentIndexChanged();
-
-    m_settings.setValue(kCurrentIndexKey, m_currentIndex);
-    m_settings.sync();
 }
 
 void PlayerController::setMetadata(const QString &title, const QString &artist, const QString &album)

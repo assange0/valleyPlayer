@@ -61,6 +61,8 @@ target_sources(valleyPlayer_core PRIVATE
     src/nameparser.h
     src/playlistmodel.cpp
     src/playlistmodel.h
+    src/playlistfiltermodel.cpp
+    src/playlistfiltermodel.h
     src/playercontroller.cpp
     src/playercontroller.h
 )
@@ -91,6 +93,9 @@ qt_add_qml_module(valleyPlayer_core
         qml/TransportBar.qml
         qml/CoverZone.qml
         qml/EmptyState.qml
+        qml/PlaylistPanel.qml
+        qml/TrackRow.qml
+        qml/ConfirmDialog.qml
         qml/Toast.qml
     RESOURCES
         icons/app.svg
@@ -108,6 +113,11 @@ qt_add_qml_module(valleyPlayer_core
         icons/volume-low.svg
         icons/volume-mute.svg
         icons/folder-add.svg
+        icons/minus.svg
+        icons/list.svg
+        icons/chevron-up.svg
+        icons/search.svg
+        icons/trash.svg
     OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/ValleyPlayer
     PLUGIN_TARGET valleyPlayer_coreplugin
 )
@@ -142,7 +152,7 @@ endif()
 
 
 # ---------------------------------------------------------------------------
-# L4 截图工具：offscreen 渲染 Main，产出 build/screenshots/{mini,empty,error}.png
+# L4 截图工具：offscreen 渲染 Main，产出 build/screenshots/{mini,expanded,empty,error}.png
 # 不是 ctest；由 scripts/grab-screenshots.sh 调用，供 lead 做视觉验收。
 # ---------------------------------------------------------------------------
 qt_add_executable(grab_screenshots

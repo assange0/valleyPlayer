@@ -10,6 +10,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSaveFile>
+#include <QSettings>
 #include <QStandardPaths>
 
 PlaylistModel::PlaylistModel(QObject *parent)
@@ -158,6 +159,13 @@ void PlaylistModel::clear()
 
     emit countChanged();
     emit totalDurationChanged();
+
+    // 清空后 currentIndex 也没有意义；controller 会同步修正，但 model 单独
+    // 使用（测试/未来复用）时也不能把旧下标写回 JSON。
+    if (m_savedCurrentIndex != -1) {
+        m_savedCurrentIndex = -1;
+        emit savedCurrentIndexChanged();
+    }
     scheduleSave();
 }
 
@@ -175,6 +183,17 @@ void PlaylistModel::move(int from, int to)
     m_entries.move(from, to);
     endMoveRows();
 
+    scheduleSave();
+}
+
+void PlaylistModel::setSavedCurrentIndex(int index)
+{
+    const int normalized = qMax(-1, index);
+    if (m_savedCurrentIndex == normalized)
+        return;
+
+    m_savedCurrentIndex = normalized;
+    emit savedCurrentIndexChanged();
     scheduleSave();
 }
 
@@ -246,11 +265,30 @@ void PlaylistModel::load()
         return;
 
     QJsonArray entries;
+    bool hasSavedIndex = false;
     if (doc.isArray()) {
         // 兼容最早可能出现的纯 URL 数组格式。
         entries = doc.array();
     } else if (doc.isObject()) {
-        entries = doc.object().value(QStringLiteral("entries")).toArray();
+        const QJsonObject rootObject = doc.object();
+        entries = rootObject.value(QStringLiteral("entries")).toArray();
+        if (rootObject.contains(QStringLiteral("currentIndex"))) {
+            m_savedCurrentIndex = rootObject.value(QStringLiteral("currentIndex")).toInt(-1);
+            hasSavedIndex = true;
+        }
+    }
+
+    // 迁移：M1/M2 把 currentIndex 放在 QSettings playback/currentIndex，
+    // M3 起收进 playlist.json。只在 JSON 明确缺少字段时读一次旧键并删除，
+    // 避免新版本每次启动都被旧键覆盖。
+    if (!hasSavedIndex) {
+        QSettings legacy;
+        const QString legacyKey = QStringLiteral("playback/currentIndex");
+        if (legacy.contains(legacyKey)) {
+            m_savedCurrentIndex = legacy.value(legacyKey).toInt();
+            legacy.remove(legacyKey);
+            legacy.sync();
+        }
     }
 
     QSet<QString> loadedKeys;
@@ -326,6 +364,8 @@ void PlaylistModel::saveNow()
 
     QJsonObject root;
     root.insert(QStringLiteral("version"), 1);
+    // currentIndex 与 entries 同文档原子写入；迁移后不再依赖 QSettings。
+    root.insert(QStringLiteral("currentIndex"), m_savedCurrentIndex);
     root.insert(QStringLiteral("entries"), entries);
 
     // QSaveFile 写临时文件后原子 rename，避免播放中崩溃留下半个 JSON。

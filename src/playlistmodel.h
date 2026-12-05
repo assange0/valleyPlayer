@@ -9,7 +9,7 @@
 #include <QtQml/qqmlregistration.h>
 
 /*
- * PlaylistModel —— QML 列表的数据源（M1 简版）。
+ * PlaylistModel —— QML 列表的数据源（M3 完整：细粒度信号 + currentIndex 持久化）。
  *
  * 为什么不是 QML 单例：歌单实例应该由 PlayerController 持有（一个播放器一份
  * 歌单），通过 `PlayerController.playlist` 暴露即可。QML_ELEMENT 只是让类型
@@ -25,6 +25,9 @@ class PlaylistModel : public QAbstractListModel
 
     Q_PROPERTY(int count READ count NOTIFY countChanged)
     Q_PROPERTY(qint64 totalDuration READ totalDuration NOTIFY totalDurationChanged)
+    // M3 起 currentIndex 跟歌单一起落 playlist.json；旧 QSettings 键只做一次性迁移。
+    Q_PROPERTY(int savedCurrentIndex READ savedCurrentIndex WRITE setSavedCurrentIndex
+               NOTIFY savedCurrentIndexChanged)
 
 public:
     enum Roles {
@@ -52,6 +55,8 @@ public:
 
     int count() const;
     qint64 totalDuration() const;
+    int savedCurrentIndex() const { return m_savedCurrentIndex; }
+    void setSavedCurrentIndex(int index);
 
     QUrl urlAt(int index) const;
     QString titleAt(int index) const;
@@ -68,6 +73,7 @@ public:
 signals:
     void countChanged();
     void totalDurationChanged();
+    void savedCurrentIndexChanged();
 
 private:
     struct Entry {
@@ -85,5 +91,6 @@ private:
     QList<Entry> m_entries;
     QSet<QString> m_urlKeys; // 去重键：canonicalFilePath（解析 symlink）
     QTimer m_saveTimer;
+    int m_savedCurrentIndex = -1;
     bool m_dirty = false;
 };

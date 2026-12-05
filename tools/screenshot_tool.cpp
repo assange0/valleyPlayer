@@ -69,13 +69,30 @@ int main(int argc, char *argv[])
     if (qEnvironmentVariableIsEmpty("QT_QUICK_BACKEND"))
         qputenv("QT_QUICK_BACKEND", "opengl");
 
+    // 截图进程使用独立的临时配置目录：Settings(category:"window") 不会把
+    // 上一次的 expanded/x/y 带进来，保证每次截图从同一状态开始。
+    const QString screenshotConfig = QDir::tempPath()
+        + QStringLiteral("/valleyPlayer-screenshots-config");
+    QDir(screenshotConfig).removeRecursively();
+    QDir().mkpath(screenshotConfig);
+    qputenv("XDG_CONFIG_HOME", screenshotConfig.toLocal8Bit());
+
     QGuiApplication app(argc, argv);
+    // expanded.png 在 OpenGL/offscreen 下跨 resize 抓图会拿到黑帧（RHI
+    // offscreen surface 未完整重建）；脚本用第二次 software pass 专门抓它。
+    const bool expandedOnly = QCoreApplication::arguments().contains(
+        QStringLiteral("--expanded-only"));
+    const bool softwareBackend = qEnvironmentVariable("QT_QUICK_BACKEND")
+        == QStringLiteral("software");
     QCoreApplication::setOrganizationName(QStringLiteral("ValleyPlayer"));
     QCoreApplication::setApplicationName(QStringLiteral("valleyPlayer-screenshots"));
     QCoreApplication::setApplicationVersion(QStringLiteral("2.0"));
 
     QQmlApplicationEngine engine;
     engine.addImportPath(QCoreApplication::applicationDirPath());
+    if (expandedOnly)
+        engine.setInitialProperties({{QStringLiteral("expanded"), true},
+                                     {QStringLiteral("ready"), false}});
     engine.loadFromModule("ValleyPlayer", "Main");
     if (engine.rootObjects().isEmpty()) {
         qCritical("Failed to load ValleyPlayer/Main");
@@ -92,8 +109,19 @@ int main(int argc, char *argv[])
         return 1;
     }
     auto *window = static_cast<QQuickWindow *>(rootObject);
+    // 截图工具也要确定性：Settings(category:"window") 可能恢复上次 expanded，
+    // 先强制目标状态，保证截图尺寸不随上一次运行漂移。
+    rootObject->setProperty("expanded", expandedOnly);
+    if (expandedOnly) {
+        // 展开态必须从 760 直接出现；若先 show 再动画 resize，OpenGL/offscreen
+        // 会抓到黑帧。临时关掉 Behavior，让窗口以最终尺寸启动。
+        rootObject->setProperty("ready", false);
+        rootObject->setProperty("expanded", true);
+    }
     window->show();
-    processFor(200);
+    processFor(400);
+    if (expandedOnly)
+        rootObject->setProperty("ready", true);
 
     PlayerController *controller = PlayerController::instance();
     controller->setMuted(true); // 截图过程不出声
@@ -121,6 +149,14 @@ int main(int argc, char *argv[])
         qCritical("Failed to add screenshot playlist");
         return 1;
     }
+    // 先逐首短暂装载，把 duration 回填到 PlaylistModel；否则 expanded.png
+    // 只有当前曲有 04:14，其他行/总时长都是 00:00，无法审脚栏。
+    for (int i = 0; i < controller->playlist()->count(); ++i) {
+        controller->playIndex(i);
+        waitFor([controller] { return controller->duration() > 0; }, 5000);
+        controller->stop();
+    }
+
     // 01 完美的一天.flac 没有内嵌封面；若直接 playIndex(first)，mini.png 只能
     // 看到 app.svg 占位，无法审 CoverZone 的封面/模糊/scrim。这里仍按指定
     // 顺序加入 3 首，但为视觉验收播放第 2 首（安琴 - 传奇.mp3 内嵌 PNG 封面）。
@@ -142,7 +178,28 @@ int main(int argc, char *argv[])
     }
 
     bool ok = true;
+
+    if (expandedOnly) {
+        // 单独 process：software 后端，窗口从展开态渲染，避开 OpenGL
+        // offscreen 的 resize 黑帧；歌单仍为 3 首。
+        rootObject->setProperty("expanded", true);
+        processFor(800);
+        ok = saveWindow(window, QDir(outputDir).filePath(QStringLiteral("expanded.png"))) && ok;
+        controller->stop();
+        return ok ? 0 : 1;
+    }
+
     ok = saveWindow(window, QDir(outputDir).filePath(QStringLiteral("mini.png"))) && ok;
+
+    // 直接以 software 后端运行时顺手抓 expanded；OpenGL 下交给脚本的
+    // --expanded-only 第二遍（原因见文件顶部注释）。
+    if (softwareBackend) {
+        rootObject->setProperty("expanded", true);
+        processFor(700);
+        ok = saveWindow(window, QDir(outputDir).filePath(QStringLiteral("expanded.png"))) && ok;
+        rootObject->setProperty("expanded", false);
+        processFor(500);
+    }
 
     // empty：清空歌单后 CoverZone 显示 EmptyState。
     controller->stop();

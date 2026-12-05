@@ -1,6 +1,11 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QElapsedTimer>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSettings>
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -10,6 +15,7 @@
 #include "looppolicy.h"
 #include "nameparser.h"
 #include "playlistmodel.h"
+#include "playlistfiltermodel.h"
 
 /*
  * L1 单元测试：不启动 QML/媒体，只验证纯逻辑与 model 信号粒度。
@@ -29,6 +35,9 @@ private slots:
     void test_move();
     void test_durations();
     void test_persistenceRoundTrip();
+    void test_thousandTracksPerformance();
+    void test_playlistFilterModel();
+    void test_currentIndexMigration();
 
     void test_parseFileName_data();
     void test_parseFileName();
@@ -63,6 +72,10 @@ void TestCore::initTestCase()
 {
     QVERIFY(m_dir.isValid());
     QStandardPaths::setTestModeEnabled(true);
+    QCoreApplication::setOrganizationName(QStringLiteral("ValleyPlayerTests"));
+    QCoreApplication::setApplicationName(QStringLiteral("tst_core"));
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_dir.path());
+    QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, m_dir.path());
     QFile::remove(PlaylistModel::storageFilePath());
 }
 
@@ -70,6 +83,9 @@ void TestCore::init()
 {
     // 每个用例从空歌单开始；model 析构时的 flush 也不会把上个用例带进来。
     QFile::remove(PlaylistModel::storageFilePath());
+    QSettings settings;
+    settings.clear();
+    settings.sync();
 }
 
 void TestCore::test_addUrlsDedupAndFilter()
@@ -195,6 +211,7 @@ void TestCore::test_persistenceRoundTrip()
         PlaylistModel model;
         QCOMPARE(model.addUrls({fileUrl(a), fileUrl(b)}), 0);
         model.setDuration(0, 1000);
+        model.setSavedCurrentIndex(1);
         QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(path), 3000);
     }
 
@@ -209,6 +226,101 @@ void TestCore::test_persistenceRoundTrip()
     QCOMPARE(restored.index(1, 0).data(PlaylistModel::TitleRole).toString(),
              QStringLiteral("上海滩 - 钢琴版纯音乐"));
     QCOMPARE(restored.totalDuration(), 1000);
+    QCOMPARE(restored.savedCurrentIndex(), 1);
+}
+
+void TestCore::test_thousandTracksPerformance()
+{
+    const QString perfDir = QDir(m_dir.path()).filePath(QStringLiteral("perf1000"));
+    QVERIFY(QDir().mkpath(perfDir));
+
+    QList<QUrl> urls;
+    urls.reserve(1000);
+    for (int i = 0; i < 1000; ++i) {
+        const QString path = QDir(perfDir).filePath(
+            QStringLiteral("track_%1.mp3").arg(i, 4, 10, QLatin1Char('0')));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly)); // 零字节，addUrls 只做存在性检查
+        file.close();
+        urls.append(QUrl::fromLocalFile(path));
+    }
+
+    PlaylistModel model;
+    QSignalSpy inserted(&model, &QAbstractItemModel::rowsInserted);
+    QSignalSpy reset(&model, &QAbstractItemModel::modelReset);
+
+    QElapsedTimer timer;
+    timer.start();
+    const int first = model.addUrls(urls);
+    const qint64 elapsed = timer.elapsed();
+
+    QCOMPARE(first, 0);
+    QCOMPARE(model.count(), 1000);
+    QCOMPARE(inserted.count(), 1);
+    QCOMPARE(reset.count(), 0);
+    QVERIFY2(elapsed < 200, qPrintable(QStringLiteral("addUrls(1000) took %1ms").arg(elapsed)));
+
+    QSignalSpy removed(&model, &QAbstractItemModel::rowsRemoved);
+    QSignalSpy clearReset(&model, &QAbstractItemModel::modelReset);
+    model.clear();
+    QCOMPARE(model.count(), 0);
+    QCOMPARE(removed.count(), 1);
+    QCOMPARE(clearReset.count(), 0);
+}
+
+void TestCore::test_playlistFilterModel()
+{
+    PlaylistModel source;
+    const QString a = createFile(QStringLiteral("Alpha - One.mp3"));
+    const QString b = createFile(QStringLiteral("beta - Two.mp3"));
+    QCOMPARE(source.addUrls({fileUrl(a), fileUrl(b)}), 0);
+
+    PlaylistFilterModel filter;
+    filter.setSourceModel(&source);
+    QCOMPARE(filter.rowCount(), 2);
+
+    filter.setFilterText(QStringLiteral("one"));
+    QCOMPARE(filter.rowCount(), 1);
+    QCOMPARE(filter.index(0, 0).data(PlaylistModel::TitleRole).toString(), QStringLiteral("One"));
+
+    // 大小写不敏感，且匹配 artist（Alpha 在左侧 artist）。
+    filter.setFilterText(QStringLiteral("ALPHA"));
+    QCOMPARE(filter.rowCount(), 1);
+    QCOMPARE(filter.index(0, 0).data(PlaylistModel::ArtistRole).toString(), QStringLiteral("Alpha"));
+
+    filter.setFilterText(QStringLiteral("two"));
+    QCOMPARE(filter.rowCount(), 1);
+    QCOMPARE(filter.sourceRow(0), 1);
+    QCOMPARE(filter.proxyRow(1), 0);
+
+    filter.setFilterText(QString());
+    QCOMPARE(filter.rowCount(), 2);
+}
+
+void TestCore::test_currentIndexMigration()
+{
+    const QString path = PlaylistModel::storageFilePath();
+    QFile::remove(path);
+
+    const QString a = createFile(QStringLiteral("Migrated - Track.mp3"));
+    QJsonObject entry;
+    entry.insert(QStringLiteral("url"), QUrl::fromLocalFile(a).toString());
+    entry.insert(QStringLiteral("duration"), 0);
+    QJsonObject root;
+    root.insert(QStringLiteral("version"), 1);
+    root.insert(QStringLiteral("entries"), QJsonArray{entry});
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(QJsonDocument(root).toJson());
+    file.close();
+
+    QSettings legacy;
+    legacy.setValue(QStringLiteral("playback/currentIndex"), 1);
+    legacy.sync();
+
+    PlaylistModel model;
+    QCOMPARE(model.savedCurrentIndex(), 1);
+    QVERIFY(!legacy.contains(QStringLiteral("playback/currentIndex")));
 }
 
 void TestCore::test_parseFileName_data()

@@ -30,6 +30,7 @@ Item {
     property bool empty: false
     property bool loading: false
     signal addRequested()
+    signal expandRequested()
 
     readonly property bool softwareRendering: GraphicsInfo.api === GraphicsInfo.Software
     readonly property bool hasCover: coverArt.status === Image.Ready
@@ -93,7 +94,10 @@ Item {
         radius: Theme.radiusCard
         color: Theme.panel
         border.width: 1
-        border.color: Qt.rgba(1, 1, 1, 0.18)
+        // 无封面时封面卡是浅色 panel，白 18% 边框在浅底上不可见；
+        // 改用黑 8% 保证占位卡仍有清晰边界。
+        border.color: root.hasCover ? Qt.rgba(1, 1, 1, 0.18)
+                                    : Qt.rgba(0, 0, 0, 0.08)
 
         // 隐藏的圆角 mask，开启 layer 后由 MultiEffect 读取它的 alpha。
         Rectangle {
@@ -128,7 +132,7 @@ Item {
             radius: Theme.radiusCard
             color: "transparent"
             border.width: 1
-            border.color: Qt.rgba(1, 1, 1, 0.22)
+            border.color: root.hasCover ? Qt.rgba(1, 1, 1, 0.22) : "transparent"
         }
 
         // 无封面：panel 底 + app.svg 占位。
@@ -185,6 +189,16 @@ Item {
                     }
                 }
             }
+        }
+
+        // 点击封面卡展开列表（§4.1 的“点击封面”入口）；空态时卡片隐藏，
+        // EmptyState 的添加按钮不受影响。
+        MouseArea {
+            objectName: "coverCardMouseArea"
+            anchors.fill: parent
+            acceptedButtons: Qt.LeftButton
+            cursorShape: Qt.PointingHandCursor
+            onClicked: root.expandRequested()
         }
     }
 
