@@ -152,7 +152,7 @@ private:
 行为约定：
 - `mediaStatus == EndOfMedia` → 按 LoopMode 决定 next/stop/replay（RepeatOne 也可用 `loops = MediaPlayer.Infinite`，二选一，推荐统一走切歌逻辑）。
 - `errorOccurred` → 记录 errorString（Toast 展示）、自动跳下一首；连续失败 N 首则停止并提示，避免旧代码"坏文件死循环"。
-- `metaData` 变化 → 更新 title/artist/album 与封面（`metaMetaData::CoverArtImage`，回退 `ThumbnailImage`）。QML 侧键名写法：`player.metaData.stringValue(mediaMetaData.Title)`（值类型名小写 m，已在 6.12 qmltypes 核实）；**推荐键值解析全部放在 C++**（`QMediaMetaData::Title`），QML 只读字符串属性。
+- `metaData` 变化 → 更新 title/artist/album 与封面（`metaMetaData::CoverArtImage`，回退 `ThumbnailImage`）。QML 侧键名写法：`player.metaData.stringValue(mediaMetaData.Title)`（值类型名小写 m，已在 6.12 qmltypes 核实）；**推荐键值解析全部放在 C++**（`QMediaMetaData::Title`；专辑以 `AlbumTitle` 为主、`AlbumArtist` 仅 fallback——后者语义是专辑艺术家，不能直接当专辑名），QML 只读字符串属性。
 - 音量/静音/循环模式写入 QSettings（组织 `ValleyPlayer`、应用 `valleyPlayer`），启动时恢复。
 - 注意：Windows 后端 metadata 仅支持本地文件——本项目恰为本地播放器，无影响。
 
@@ -307,7 +307,7 @@ expanded 上区替换为：
 | main.cpp | `AA_EnableHighDpiScaling` | 删除（常开） |
 | PlayListView.qml | `import QtQuick.Controls.Styles 1.4` | **删除**（Controls 1 已移除，Qt6 直接报错） |
 | PlayListView.qml | delegate 隐式 `source/index` | `required property url url` 等显式 role |
-| ControlBar.qml | `QtQuick.Dialogs 1.2` FileDialog：`selectMultiple/fileUrls/folder` | `Qt.labs.platform` FileDialog：`fileMode: FileDialog.OpenFiles`、`selectedFiles`、`currentFolder`、`nameFilters`（或 QtQuick.Dialogs 新 API） |
+| ControlBar.qml | `QtQuick.Dialogs 1.2` FileDialog：`selectMultiple/fileUrls/folder` | `Qt.labs.platform` FileDialog：`fileMode: FileDialog.OpenFiles`、`files`(list<url>)、`folder`、`nameFilters`（注意 `selectedFiles/currentFolder` 是 QtQuick.Dialogs 新 API 的属性名，勿混用） |
 | ControlBar.qml | `QtQuick.XmlListModel 2.0`（未使用） | 删除；Qt6 中该模块已移入 qtdeclarative 简化版，但本项目用 JSON 持久化，不需要 |
 | ControlBar.qml | 手动 MouseArea delta 拖窗 | `window.startSystemMove()` |
 | TimeBar.qml | 500ms Timer 轮询 position | 直接绑定（position 有 notify） |
@@ -415,7 +415,8 @@ windeployqt / linuxdeployqt；README 更新（新截图、构建步骤、快捷�
 
 环境 `QT_QPA_PLATFORM=offscreen`，音频走会话 PipeWire（已确认 socket 存在）；不可达时 `QSKIP` 并报告转手动验收。
 
-1. argv 注入 `/home/roger/Music/` 的 flac+mp3+wav+ape → `playing==true`、1.5s 内 position 推进、duration>0。
+1. argv 注入 `/home/roger/Music/` 的 flac+mp3+wav+ape → `playing==true`、position 推进、duration>0。
+   > APE 首开需 FFmpeg 建索引（本机实测约 12s）：position 断言上限 20s，playing/duration 仍 5s；**UI 必须给加载态**（M2 的 loading 指示），不得让用户以为卡死。测试期间 `muted=true`，自动化不在用户机器上出声。
 2. `seek(duration-500)` → EndOfMedia → RepeatList 下 currentIndex+1 且继续播放。
 3. 临时坏 .mp3（垃圾字节）→ errorOccurred → 自动跳歌、不死循环、errorString 非空。
 4. 同测试 scope 二次启动 → 歌单/顺序/当前曲/音量/展开态恢复。

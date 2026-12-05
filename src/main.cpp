@@ -1,13 +1,18 @@
+#include "playercontroller.h"
+
 #include <QApplication>
 #include <QCoreApplication>
 #include <QDebug>
+#include <QFileInfo>
 #include <QQmlApplicationEngine>
+#include <QStringList>
+#include <QUrl>
 
 int main(int argc, char *argv[])
 {
     // 用 QApplication 而不是 QGuiApplication：Qt.labs.platform 的托盘/原生文件
     // 对话框在没有原生实现的平台会回退到 QtWidgets，官方要求此时必须是
-    // QApplication（即使 M0 还只有窗口，M2 接托盘前先把基类定对）。
+    // QApplication（M2 接托盘/原生文件对话框前先把基类定对）。
     QApplication app(argc, argv);
 
     // QSettings（M1 音量/循环模式）和 QStandardPaths 都依赖这两个身份；
@@ -32,7 +37,39 @@ int main(int argc, char *argv[])
         return -1;
     }
 
-    // M1 再解析命令行位置参数（音频文件/目录）并加入歌单；M0 保持纯骨架。
-    // 集成测试也会复用这个入口，避免测试专用后门。
+    // 可测试性入口：命令行位置参数就是“自动加歌 + 播放第一首新增曲”。
+    // 集成测试与日常拖命令行走同一条路径，不另设测试后门。
+    PlayerController *controller = PlayerController::instance();
+
+    static const QStringList audioSuffixes = {
+        QStringLiteral("mp3"), QStringLiteral("flac"), QStringLiteral("wav"),
+        QStringLiteral("ogg"), QStringLiteral("ape"), QStringLiteral("wma"),
+        QStringLiteral("m4a"),
+    };
+
+    QList<QUrl> files;
+    for (int i = 1; i < argc; ++i) {
+        const QString path = QString::fromLocal8Bit(argv[i]);
+        const QFileInfo info(path);
+        if (!info.exists() || !info.isFile()) {
+            qWarning() << "Ignoring non-file argument:" << path;
+            continue;
+        }
+        if (!audioSuffixes.contains(info.suffix().toLower())) {
+            qWarning() << "Ignoring unsupported audio extension:" << path;
+            continue;
+        }
+        files.append(QUrl::fromLocalFile(info.absoluteFilePath()));
+    }
+
+    if (!files.isEmpty()) {
+        const int firstAdded = controller->playlist()->addUrls(files);
+        if (firstAdded >= 0)
+            controller->playIndex(firstAdded);
+    } else if (controller->playlist()->count() > 0) {
+        // 无参数启动：恢复歌单与上次 currentIndex，但停在暂停态，不自动出声。
+        controller->restorePausedTrack();
+    }
+
     return app.exec();
 }

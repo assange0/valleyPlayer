@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 一键验证 M0：配置 + 构建 + QML 测试 + qmllint。
+# 一键验证：配置 + 构建 + C++/QML 测试 + qmllint。
 # 所有测试都在 offscreen 下跑，绝不开真实窗口。
 set -euo pipefail
 
@@ -29,6 +29,10 @@ trap cleanup EXIT
 
 {
     echo "module ValleyPlayer"
+    # 让 qmllint 同时拿到 C++ 类型（PlayerController/PlaylistModel/AppInfo）。
+    # 只列 QML_FILES 的临时 qmldir 会让 Main.qml 里的 PlayerController 变成
+    # unqualified；typeinfo 指向 build 树生成的 qmltypes 即可补齐。
+    echo "typeinfo $(pwd)/build/ValleyPlayer/valleyPlayer_core.qmltypes"
     for qml_file in qml/*.qml; do
         qml_name="$(basename "$qml_file" .qml)"
         if grep -q '^pragma Singleton' "$qml_file"; then

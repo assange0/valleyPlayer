@@ -12,7 +12,7 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 # QuickEffects（QtQuick.Effects / MultiEffect）在部分发行版的 CMake 打包里只有
 # QML 插件而没有 Qt6QuickEffectsConfig.cmake（本机 openSUSE Tumbleweed 即如此）。
-# 因此主力组件用 REQUIRED，QuickEffects 单独可选探测：M0 不使用 MultiEffect；
+# 因此主力组件用 REQUIRED，QuickEffects 单独可选探测：M1 不使用 MultiEffect；
 # 到 M2 真正 `import QtQuick.Effects` 时，QML 插件由 qt6-declarative-imports 提供，
 # 能探测到 C++ 目标时再链接，避免发行版差异直接把构建卡死。
 find_package(Qt6 6.5 REQUIRED COMPONENTS
@@ -53,7 +53,18 @@ qt_add_library(valleyPlayer_core STATIC)
 target_sources(valleyPlayer_core PRIVATE
     src/appinfo.cpp
     src/appinfo.h
+    src/looppolicy.cpp
+    src/looppolicy.h
+    src/nameparser.cpp
+    src/nameparser.h
+    src/playlistmodel.cpp
+    src/playlistmodel.h
+    src/playercontroller.cpp
+    src/playercontroller.h
 )
+# core 的 C++ 对象（PlayerController）依赖 Qt Multimedia；PUBLIC 使静态库的
+# 使用方（app、coreplugin、tst_core/tst_integration）一并获得链接依赖。
+target_link_libraries(valleyPlayer_core PUBLIC Qt6::Multimedia)
 # qmltyperegistrar 生成的文件用 #include <appinfo.h> 找 QML_ELEMENT 类型；
 # 把 src 加进 include path，类型注册代码才能编译。
 target_include_directories(valleyPlayer_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -72,10 +83,27 @@ qt_add_qml_module(valleyPlayer_core
         qml/Theme.qml
         qml/IconButton.qml
         qml/TitleBar.qml
+        qml/NowPlaying.qml
+        qml/ProgressBar.qml
+        qml/VolumeControl.qml
+        qml/TransportBar.qml
+        qml/Toast.qml
     RESOURCES
         icons/app.svg
         icons/window-min.svg
         icons/window-close.svg
+        icons/play.svg
+        icons/pause.svg
+        icons/previous.svg
+        icons/next.svg
+        icons/repeat.svg
+        icons/repeat-one.svg
+        icons/shuffle.svg
+        icons/sequential.svg
+        icons/volume-high.svg
+        icons/volume-low.svg
+        icons/volume-mute.svg
+        icons/folder-add.svg
     OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/ValleyPlayer
     PLUGIN_TARGET valleyPlayer_coreplugin
 )
@@ -102,7 +130,7 @@ target_link_libraries(valleyPlayer PRIVATE
 # 关掉 app 的 import scan，运行时仍由共享 plugin 正常注册类型。
 set_target_properties(valleyPlayer PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
 
-# QuickEffects 只在发行版提供 CMake 目标时链接；没有也不影响 M0。
+# QuickEffects 只在发行版提供 CMake 目标时链接；M1 不使用 MultiEffect，没有也不影响构建。
 if(TARGET Qt6::QuickEffects)
     target_link_libraries(valleyPlayer PRIVATE Qt6::QuickEffects)
 endif()
@@ -110,7 +138,7 @@ endif()
 # ---------------------------------------------------------------------------
 # 测试
 #
-# M0 只有 QML 组件测试。ctest 用 Qt 自带的 qmltestrunner，加载 build 树的
+# L2 QML 组件测试。ctest 用 Qt 自带的 qmltestrunner，加载 build 树的
 # ValleyPlayer 模块；offscreen 保证 CI/无桌面环境不弹真实窗口。
 # ---------------------------------------------------------------------------
 enable_testing()
@@ -121,5 +149,35 @@ add_test(NAME tst_qml
         -input ${CMAKE_CURRENT_SOURCE_DIR}/tests/qml
 )
 set_tests_properties(tst_qml PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;XDG_CONFIG_HOME=${CMAKE_BINARY_DIR}/test-config;XDG_DATA_HOME=${CMAKE_BINARY_DIR}/test-data;XDG_CACHE_HOME=${CMAKE_BINARY_DIR}/test-cache"
+)
+
+# L1：纯 C++ 单元测试（不建 QML 引擎）。
+qt_add_executable(tst_core
+    tests/tst_core.cpp
+)
+target_link_libraries(tst_core PRIVATE
+    valleyPlayer_core
+    Qt6::Test
+)
+set_target_properties(tst_core PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
+add_test(NAME tst_core COMMAND $<TARGET_FILE:tst_core>)
+set_tests_properties(tst_core PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+)
+
+# L3：真实文件 + QMediaPlayer 集成测试（自定义 main 使用 QGuiApplication）。
+qt_add_executable(tst_integration
+    tests/tst_integration.cpp
+)
+target_link_libraries(tst_integration PRIVATE
+    valleyPlayer_core
+    Qt6::Multimedia
+    Qt6::Gui
+    Qt6::Test
+)
+set_target_properties(tst_integration PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
+add_test(NAME tst_integration COMMAND $<TARGET_FILE:tst_integration>)
+set_tests_properties(tst_integration PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
 )
