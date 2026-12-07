@@ -1,122 +1,101 @@
-# Valley Player
+# valleyPlayer
 
-一个用 Qt 6 / QML 重写的无边框迷你音乐播放器：默认 440×480 迷你窗，可展开为 440×760 的歌单视图；保留旧版“圆形播放键 + 圆角卡片 + 暖珊瑚 accent”的形态基因，同时重做了封面、模糊环境光、托盘、搜索、拖拽和会话恢复。
+一个基于 **Qt 6 / Qt Quick / C++** 的本地音乐播放器，无边框窗口 + 自绘标题栏，播放逻辑全部在 C++ 里，QML 只负责界面。
 
-> 旧版 Qt5 截图见 [`img/screenshots.png`](img/screenshots.png)，作为 redesign 前后对照基线。
+> 这个项目最早是 2017 年五一用 Qt 5 + QML 写的练手项目（当时的界面见 [img/screenshots.png](img/screenshots.png)），只写了一点就停了。
+> 2026 年 12 月迁移到 Qt 6：Qt 6 已经移除了 QML 的 `MediaPlayer` / `Playlist` 和 C++ 的 `QMediaPlaylist`，所以播放功能顺势全部改用 C++ 实现，构建也从 qmake 换成了 CMake。
 
-## 截图
+## 界面预览
 
-| mini | expanded |
-| --- | --- |
-| ![mini](docs/screenshots/mini.png) | ![expanded](docs/screenshots/expanded.png) |
+> 截图待添加，建议放到 `docs/` 目录下：
+>
+> - 主界面（封面，播放列表收起）—— `docs/screenshot-cover.png`
+> - 播放列表展开（背景虚化）—— `docs/screenshot-playlist.png`
+> - 列表项悬停出现移除按钮 —— `docs/screenshot-remove.png`
 
-| empty | error |
-| --- | --- |
-| ![empty](docs/screenshots/empty.png) | ![error](docs/screenshots/error.png) |
+## 功能
 
-## 特性
+- **无边框窗口**：自绘标题栏，可拖拽移动窗口，带最小化 / 关闭按钮
+- **播放列表**：右下角按钮打开 / 关闭，淡入淡出，封面背景原地虚化；默认收起
+- **播放控制**：播放 / 暂停、上一首 / 下一首、进度条拖拽跳转、两端时间显示
+- **播放模式**：单曲循环 / 顺序播放 / 列表循环 / 随机播放（默认列表循环）
+- **音量**：悬停音量图标弹出滑块，点击图标切换静音，图标随音量三态变化
+- **列表管理**：悬停某一行时右侧出现 `×` 移除该首；标题栏的垃圾桶清空列表
+- **自动切歌**：播完按当前模式自动切到下一首；无法播放的文件会自动移出列表并继续
+- **托盘**：托盘图标点击可唤起窗口，右键菜单可退出
+- **持久化**：退出再打开，播放列表（含顺序）、当前歌曲（暂停待播，不自动播放）、喜欢标记、音量、播放模式都在
+- **喜欢**：控制栏右侧红心按钮切换当前歌曲的喜欢状态（空心 `heart.png` ↔ 实心 `love.png`）；按歌曲文件路径记忆，移除再添加、清空列表都不丢失
+- **封面**：上半背景优先用当前歌曲的嵌入封面（`CoverArtImage`），无封面回退默认图；列表打开时照常虚化
+- **歌曲信息**：标题下副标题只显「艺人 - 专辑」，无相关信息留空
+- **标题栏**：不透明近黑 `#202020`，文字/图标对比稳定
 
-- **双态窗口**：迷你窗 ↔ 展开歌单，220ms OutCubic 高度动画；展开态/窗口位置用 `QtCore.Settings` 持久化。
-- **封面区**：真实内嵌封面（`CoverProvider` → `image://cover/...`）、MultiEffect 模糊环境光、scrim、真正被圆角 mask 裁切的封面卡；无封面时回退 app SVG；Software 后端自动降级为纯色 panel。
-- **播放闭环**：mp3 / flac / wav / ogg / ape / wma / m4a（实际测试矩阵见下）；播放/暂停、上/下一首、四态循环、seek、音量/静音、坏文件自动跳歌和中文 Toast。
-- **完整歌单**：搜索标题/歌手、当前曲高亮、双击播放、hover 删除、右键菜单（播放/删除/收藏）、清空二次确认、整窗拖拽加歌。
-- **收藏**：`QSettings` 的 `favorites/urls` 持久化，迷你窗心形按钮与列表右键均可收藏/取消；不做独立收藏库视图。
-- **托盘与降级**：`SystemTrayIcon.available` 为 false（如未装 AppIndicator 的 GNOME）时，关闭=退出、Ctrl+W=最小化，不把窗口藏丢。
-- **会话恢复**：歌单顺序、时长、当前曲、展开态、窗口位置保存在本地；无参数启动只装载暂停，不自动出声。
-- **加载态**：APE 首开需要 FFmpeg 建索引（本机约 12s），UI 从 `playIndex` 起显示“加载中…”，不会假装卡死。
-- **Windows 回退**：个别驱动/远程桌面下透明无边框有伪影时，可设 `VALLEYPLAYER_NATIVE_FRAME=1` 退回系统边框（详见下文）。
+## 目录结构
 
-## 构建
-
-### Linux（openSUSE Tumbleweed 示例）
-
-依赖 Qt 6.5+（开发使用 6.12.1）、CMake ≥ 3.21、Ninja、GCC/MSVC 等 C++17 编译器：
-
-```bash
-sudo zypper install cmake ninja gcc-c++ \
-  qt6-base-devel qt6-declarative-devel qt6-multimedia-devel \
-  qt6-quickcontrols2-devel qt6-svg-devel qt6-quicktest-devel qt6-tools-devel
-
-cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build
+```
+valleyPlayer/
+├── CMakeLists.txt          CMake 工程（qt_add_executable + qt_add_qml_module）
+├── main.cpp                程序入口，QApplication + QQmlApplicationEngine
+├── Main.qml                窗口骨架：标题栏 + 顶部区域（封面 / 播放列表）+ 控制栏 + 托盘
+├── PlayListView.qml        播放列表（ListView + 悬停移除按钮）
+├── common/
+│   ├── TitleBar.qml        无边框标题栏（拖拽、最小化、关闭、清空列表）
+│   ├── TopBar.qml          封面背景（可虚化）
+│   ├── ControlBar.qml      底部控制栏（歌曲信息、播放控制、循环、音量、添加音乐）
+│   └── TimeBar.qml         进度条
+├── src/
+│   ├── playercontroller.*  播放控制器：QMediaPlayer + QAudioOutput，QML 里是单例 Player
+│   └── playlistmodel.*     播放列表模型：QAbstractListModel，替代已删除的 QMediaPlaylist
+├── img/                    图片资源（背景图 + 控件图标）
+├── img.qrc                 图片资源索引（qrc:/img/img/xxx.png）
+└── qtquickcontrols2.conf   Qt Quick Controls 2 样式配置
 ```
 
-其他发行版请安装同名组件的开发包（Qt6 Core/Gui/Qml/Quick/QuickControls2/Multimedia/Svg/Widgets/Test/QuickTest）。`Qt6::QuickEffects` 是可选 CMake 目标；MultiEffect 的 QML 插件由 Qt 发行版提供即可，不强制 C++ 链接。
+## 构建与运行
 
-### Windows 10/11
+### 依赖
 
-- 安装 **Qt 6.8 LTS**（在线安装器，MSVC 2022 64-bit 组件）和 **Visual Studio 2022 Build Tools**（含 C++ 桌面开发）。
-- 安装 CMake ≥ 3.21 与 Ninja，然后在 “x64 Native Tools Command Prompt” 中：
+- **Qt 6.12**（开发环境为 openSUSE Tumbleweed 6.12.1），需要组件：
+  `Core` `Gui` `Qml` `Quick` `QuickControls2` `Multimedia` `Widgets`
+- 运行时还需要这些 QML 模块：`Qt5Compat.GraphicalEffects`、`Qt.labs.platform`、`QtQuick.Dialogs`
+- **CMake ≥ 3.21**、Ninja（或 Make）
+- Qt Multimedia 默认走 **ffmpeg** 后端，需要系统装有 ffmpeg
+- 最小化图标是 SVG，需要 Qt 的 `qsvg` 图片格式插件
 
-```bat
-cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release ^
-  -DCMAKE_PREFIX_PATH=C:/Qt/6.8.0/msvc2022_64
-cmake --build build
-```
-
-若 CMake 找不到 Qt，确认 `CMAKE_PREFIX_PATH` 指向对应 Qt 安装目录。Windows 实机验收步骤见 [REWRITE_PLAN.md §10.9](REWRITE_PLAN.md#109-windows-手动验收-checklist用户实机执行)。
-
-## 运行
+### 命令
 
 ```bash
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
+cmake --build build
 ./build/valleyPlayer
-./build/valleyPlayer "/path/to/audio1.mp3" "/path/to/audio2.flac"
 ```
 
-- 带位置参数：把文件加入歌单并播放第一首新增曲。
-- 不带参数：恢复上次歌单/顺序/当前曲/展开态/窗口位置；只装载暂停，不自动播放。
-- 支持格式：mp3、flac、wav、ogg、ape、wma、m4a；实际回归矩阵覆盖 mp3/flac/wav/ape，ogg/wma 无样本不承诺。
-- 歌单、收藏、音量/静音/循环模式、窗口状态都写入 `QStandardPaths` 下的用户配置目录。
-
-### Windows 系统边框回退
-
-Windows 个别显卡驱动或远程桌面会破坏透明无边框窗口（黑底/阴影伪影）。遇到时设置环境变量后启动：
-
-```bat
-set VALLEYPLAYER_NATIVE_FRAME=1
-build\valleyPlayer.exe
-```
-
-此时窗口改用系统边框，`Main` 隐藏自绘最小化/关闭键（列表键和拖拽保留），背景不透明、圆角为 0。Linux/macOS 不受影响。
-
-## 快捷键
-
-| 按键 | 动作 | 按键 | 动作 |
-| --- | --- | --- | --- |
-| `Space` | 播放/暂停 | `Ctrl+O` | 添加文件 |
-| `←` / `→` | 后退/前进 5 秒 | `↑` / `↓` | 音量 ±5% |
-| `N` / `P` | 下一首/上一首 | `M` | 静音 |
-| `Ctrl+L` | 展开/收起列表 | `Esc` | 收起列表 |
-| `Ctrl+Q` | 退出 | `Ctrl+W` | 收托盘/最小化 |
-
-所有图标按钮都有 tooltip；循环模式 tooltip 会显示当前模式（顺序/列表循环/单曲循环/随机）。
-
-## 测试
+### QML 静态检查
 
 ```bash
-bash scripts/run-tests.sh          # configure + build + ctest + qmllint
-ctest --test-dir build --output-on-failure
-bash scripts/grab-screenshots.sh   # build/screenshots/{mini,expanded,empty,error}.png
+qmllint6 -I build Main.qml PlayListView.qml common/*.qml
 ```
 
-> **openSUSE 主机注意**：`/usr/bin/qmllint` 和 `/usr/bin/qmltestrunner` 是 Qt5 符号链接。手动命令必须用 `qmllint6` / `qmltestrunner6`，或直接用 `/usr/lib64/qt6/bin/qmllint`、`/usr/lib64/qt6/bin/qmltestrunner`；CMake 内使用 `$<TARGET_FILE:Qt6::qmltestrunner>`。
+> 注意：openSUSE 上 `qmllint` 指向的是 Qt 5 版本，Qt 6 的要写 `qmllint6`。
+> 报 `import ValleyPlayer` 找不到模块属于预期（需要构建产物里的 qmldir），可以加 `--bare` 只做语法与属性检查。
 
-测试分层：
+## 实现要点（Qt 6 相关）
 
-- **L1 `tst_core`**：PlaylistModel、NameParser、LoopPolicy、搜索代理、1000 首性能/信号粒度、收藏与 JSON/currentIndex 持久化。
-- **L2 `tst_qml`**：窗口/TitleBar、IconButton、ProgressBar、VolumeControl、CoverZone、TrackRow、ConfirmDialog、Main 双态与快捷键。
-- **L3 `tst_integration`**：真实 mp3/flac/wav/ape 播放、seek、错误跳歌、恢复、QSettings round-trip；无声（muted）运行。
-- **L4 `grab_screenshots`**：offscreen 渲染 4 张验收图；审图 checklist 见 `REWRITE_PLAN.md §10.5`。
+- **QML 模块化**：`qt_add_qml_module` 统一管理 QML 文件和 C++ 类型，`engine.loadFromModule("ValleyPlayer", "Main")` 加载入口
+- **C++ 类型自动注册**：`QML_NAMED_ELEMENT(Player)` + `QML_SINGLETON` 暴露播放控制器，`QML_ELEMENT` + `QML_UNCREATABLE` 暴露列表模型，QML 里直接写 `Player.playAt(index)`
+- **播放逻辑全在 C++**：`QMediaPlayer`（播放 / 位置 / 时长 / 元数据）+ `QAudioOutput`（Qt 6 的音量在这里）+ 自写的 `QAbstractListModel` 列表
+- **无边框窗口拖拽**：`DragHandler` + `Window.startSystemMove()`，交给窗口管理器处理（X11 / Wayland 通用）
+- **列表显隐**：`StackView` push / pop 一个**常驻 Item 实例**（不是 Component），pop 后不会被销毁，滚动位置能保留；栈里留一个空底页，因为 StackView 不允许 pop 掉最后一个 item
+- **Qt 5 特效的兼容入口**：`import Qt5Compat.GraphicalEffects`（模糊、圆角遮罩、发光）
+- **控件状态全部声明式绑定**：播放 / 暂停图标、循环模式图标、音量图标都绑定到 `Player` 的属性，不再有命令式的 `setXxxIcon()` 函数
+- **状态持久化**：`QSettings`（INI）写 `~/.config/ValleyPlayer/valleyPlayer.conf`，键位 `playlist/urls`、`playlist/currentIndex`、`favorites/urls`、`playback/loopMode`、`playback/volume`（后三者兼容旧 Qt5 版配置）。列表 / 喜欢 / 切歌 / 模式等离散变化即时落盘，音量在退出时保存；恢复时丢弃已不存在的文件并重映射当前索引，且不会自动播放
+- **封面与副标题**：封面经 `CoverArtImage` 读嵌入图、编码为 data-URI 供 QML `Image` 绑定（免 image provider / 跨线程锁）；艺人按 `Author → ContributingArtist → AlbumArtist` 键链取第一个非空（ffmpeg 后端通常不填 `Author`），与 `AlbumTitle` 拼成副标题，无则留空
 
-## 架构概览
+## 已知问题与待办
 
-- `valleyPlayer_core` 是 **STATIC** backing library，同时作为 `qt_add_qml_module` 的 backing target；构建期生成共享 QML plugin 和 qmldir，使 app、qmltestrunner、截图工具都能 `import ValleyPlayer`。
-- C++ 状态由 `PlayerController` 单例持有；QML 单例通过 `create()` + `QJSEngine::CppOwnership` 返回 C++ 生命周期对象。因为静态库会同时被 app 和共享 plugin 链接，单例指针挂在 `QCoreApplication` 动态属性上，避免两个 DSO 各有一份状态。
-- QML 组件走**属性注入**：如 `ProgressBar { position/duration/seekable }`、`CoverZone { coverSource/empty/loading }`、`TrackRow { required title/artist/url/duration }`，组件只发意图信号，不直接依赖播放器，L2 才能独立驱动。
-- 搜索使用 `PlaylistFilterModel`（`QSortFilterProxyModel`）；播放/删除通过 `sourceRow()` 映射回真实歌单行，避免筛选后操作错曲。
-- 设计 token 集中在 `Theme.qml`；所有图标为项目原创 SVG（24×24、单色线性），随项目按 BSD 许可使用。
-- 完整取舍、风险、里程碑与验收标准见 [`REWRITE_PLAN.md`](REWRITE_PLAN.md)。
+- 本机 ffmpeg 播放某些 `.ape` 文件时会时断时续（暂未处理）
+- 图标目前是旧的 PNG（`#AAAAAA` 风格），计划统一重画一套 SVG；右下角「播放列表开关」暂时还在用 `window.png`
+- 尚未实现：窗口边缘缩放（`startSystemResize`）、标题栏双击最大化
 
 ## 许可
 
-BSD 3-Clause License，见 [`LICENSE`](LICENSE)。
+见 [LICENSE](LICENSE)。
