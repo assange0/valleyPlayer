@@ -320,9 +320,9 @@ Rectangle {
             }
         }
 
-        // 边框按钮
+        // 播放列表按钮
         Rectangle {
-            id: borderControl
+            id: playListControl
             width: 32
             height: 32
             radius: 4
@@ -332,16 +332,16 @@ Rectangle {
             color: "transparent"
 
             Image {
-                id: borderIcon
+                id: playListIcon
                 source: "qrc:/img/img/window.png"
                 anchors.fill: parent
                 MouseArea {
                     anchors.fill: parent
                     hoverEnabled: true
-                    onEntered: borderControl.color = "#dfdfdf"
-                    onExited: borderControl.color = "transparent"
-                    onPressed: borderControl.color = "#cccccc"
-                    onReleased: borderControl.color = "#dfdfdf"
+                    onEntered: playListControl.color = "#dfdfdf"
+                    onExited: playListControl.color = "transparent"
+                    onPressed: playListControl.color = "#cccccc"
+                    onReleased: playListControl.color = "#dfdfdf"
                     onClicked: mainWindow.togglePlaylist()
                 }
             }
