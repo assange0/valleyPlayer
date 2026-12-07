@@ -8,7 +8,6 @@ Rectangle {
     id: topBar
     anchors.fill: parent
     color: "transparent"
-    radius: 10
 
     // 播放列表打开时原地虚化
     property bool blurred: false
@@ -27,7 +26,6 @@ Rectangle {
         id: mask
         anchors.fill: parent
         color: "black"
-        radius: 10
         clip: true
         visible: false
     }
@@ -42,10 +40,8 @@ Rectangle {
         id: blur
         anchors.fill: parent
         source: bg1
-        radius: topBar.blurred ? 32 : 0
-        // 不虚化时隐藏，避免盖掉上面 OpacityMask 的圆角
-        visible: radius > 0
-        Behavior on radius {
+        visible: topBar.blurred
+        Behavior on visible {
             NumberAnimation {
                 duration: 200
             }

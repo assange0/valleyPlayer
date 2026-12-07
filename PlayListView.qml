@@ -11,7 +11,6 @@ Rectangle {
     height: parent ? parent.height : 0
     // 深色半透明遮罩：把任意亮度的虚化封面压到中暗，保证浅字可读；随列表淡入淡出
     color: "#80000000"
-    radius: 10
 
     // 歌曲列表
     ListView {

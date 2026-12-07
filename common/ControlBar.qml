@@ -20,7 +20,7 @@ Rectangle {
         id: songInfo
         anchors.top: timeBar.bottom
         anchors.left: parent.left
-        width: parent.width / 2
+        width: parent.width * 2 / 3
         height: 109
         color: "transparent"
 
@@ -64,7 +64,7 @@ Rectangle {
         id: rtControl
         anchors.top: timeBar.bottom
         anchors.left: songInfo.right
-        width: parent.width / 2
+        width: parent.width / 3
         height: 109
         color: "transparent"
 

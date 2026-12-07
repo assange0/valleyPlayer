@@ -9,8 +9,8 @@ ApplicationWindow {
     id: mainWindow
     visible: true
     flags: Qt.FramelessWindowHint | Qt.Window
-    width: 440
-    height: 490
+    width: 450
+    height: 500
     title: qsTr("Valley Player")
     color: "transparent"
 
@@ -49,14 +49,12 @@ ApplicationWindow {
             id: secBg
             anchors.fill: parent
             color: "transparent"
-            radius: 10
             Rectangle {
                 id: topArea
                 anchors.top: parent.top
                 anchors.left: parent.left
                 width: parent.width
                 height: 240
-                radius: 10
 
                 // 封面：始终在最底层，播放列表打开时原地虚化
                 Common.TopBar {
