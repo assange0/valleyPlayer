@@ -1,13 +1,18 @@
 #include "playercontroller.h"
-#include <QBuffer>
+
+#include "coverprovider.h"
+#include "nameparser.h"
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
-#include <QImage>
 #include <QMediaMetaData>
 #include <QRandomGenerator>
-#include <QSettings>
+#include <QStandardPaths>
 #include <QStringList>
+#include <QVariant>
+#include <QDebug>
+
 
 PlayerController::PlayerController(QObject *parent)
     : QObject(parent)
@@ -15,60 +20,132 @@ PlayerController::PlayerController(QObject *parent)
     , m_audioOutput(new QAudioOutput(this))
     , m_playlist(new PlaylistModel(this))
 {
-    m_player->setAudioOutput(m_audioOutput);   // Qt6：音量在 QAudioOutput 上
+    // 静态库里的资源对象默认可能被链接器丢弃；显式初始化一次。
+    Q_INIT_RESOURCE(img);
+    Q_INIT_RESOURCE(controls_conf);
+
+    m_player->setAudioOutput(m_audioOutput);
     m_audioOutput->setVolume(0.7f);
+
+    m_indexSaveTimer.setSingleShot(true);
+    m_indexSaveTimer.setInterval(250);
+    connect(&m_indexSaveTimer, &QTimer::timeout, this, [this]() {
+        if (!m_loading)
+            m_settings.saveCurrentIndex(m_currentIndex);
+    });
 
     connect(m_player, &QMediaPlayer::positionChanged, this, &PlayerController::positionChanged);
     connect(m_player, &QMediaPlayer::durationChanged, this, &PlayerController::durationChanged);
-    connect(m_player, &QMediaPlayer::metaDataChanged, this, &PlayerController::metaDataChanged);
-    connect(m_player, &QMediaPlayer::playbackStateChanged, this, [this]() { emit playingChanged(); });
+    connect(m_player, &QMediaPlayer::metaDataChanged, this, &PlayerController::refreshCurrentMetadata);
+    connect(m_player, &QMediaPlayer::playbackStateChanged, this, [this]() {
+        if (m_player->playbackState() == QMediaPlayer::PlayingState)
+            m_skipAttempts = 0;
+        emit playingChanged();
+    });
     connect(m_player, &QMediaPlayer::mediaStatusChanged, this, [this](QMediaPlayer::MediaStatus status) {
-        if (status == QMediaPlayer::EndOfMedia)
+        if (status == QMediaPlayer::EndOfMedia) {
             handleEndOfMedia();
+        } else if (status == QMediaPlayer::LoadedMedia || status == QMediaPlayer::BufferedMedia) {
+            if (m_currentIndex >= 0) {
+                m_playlist->refreshAvailability(m_currentIndex);
+                if (m_playlist->availabilityAt(m_currentIndex) == PlaylistModel::Unplayable)
+                    m_playlist->setAvailability(m_currentIndex, PlaylistModel::Available);
+            }
+            refreshCurrentMetadata();
+        }
     });
-    connect(m_player, &QMediaPlayer::errorOccurred, this, [this](QMediaPlayer::Error, const QString &) {
-        emit errorStringChanged();
-        handleError();
+    connect(m_player, &QMediaPlayer::errorOccurred, this, &PlayerController::handleMediaError);
+    connect(m_audioOutput, &QAudioOutput::volumeChanged, this, [this]() {
+        emit volumeChanged();
+        if (!m_loading)
+            savePlayback();
     });
-    connect(m_audioOutput, &QAudioOutput::volumeChanged, this, &PlayerController::volumeChanged);
+    connect(m_audioOutput, &QAudioOutput::mutedChanged, this, [this]() {
+        emit mutedChanged();
+        if (!m_loading)
+            savePlayback();
+    });
 
-    // 离散状态变化即时落盘；音量拖动频繁，只在退出时随全量保存
-    connect(this, &PlayerController::currentIndexChanged, this, &PlayerController::saveState);
-    connect(this, &PlayerController::playbackModeChanged, this, &PlayerController::saveState);
+    connect(this, &PlayerController::currentIndexChanged, this, &PlayerController::scheduleIndexSave);
     connect(this, &PlayerController::currentIndexChanged, this, &PlayerController::currentFavoriteChanged);
-    connect(qApp, &QCoreApplication::aboutToQuit, this, &PlayerController::saveState);
+    connect(qApp, &QCoreApplication::aboutToQuit, this, &PlayerController::saveAll);
 
     loadState();
 }
 
-PlaylistModel *PlayerController::playlist() const { return m_playlist; }
-int PlayerController::currentIndex() const { return m_currentIndex; }
-qint64 PlayerController::position() const { return m_player->position(); }
-qint64 PlayerController::duration() const { return m_player->duration(); }
+PlayerController *PlayerController::instance()
+{
+    // core 是静态库，函数内 static 在 app 和 QML plugin 两个 DSO 里可能各一份。
+    // 挂到 QCoreApplication 动态属性上，保证同一进程只有一个 controller。
+    static const char *kInstanceKey = "_valleyPlayerController";
+    QCoreApplication *app = QCoreApplication::instance();
+
+    if (app) {
+        const QVariant stored = app->property(kInstanceKey);
+        if (stored.isValid())
+            return static_cast<PlayerController *>(stored.value<QObject *>());
+    }
+
+    auto *controller = new PlayerController;
+    if (app)
+        app->setProperty(kInstanceKey, QVariant::fromValue<QObject *>(controller));
+    return controller;
+}
+
+PlayerController *PlayerController::create(QQmlEngine *qmlEngine, QJSEngine *jsEngine)
+{
+    PlayerController *controller = instance();
+
+    // 每个导入 ValleyPlayer 的引擎都拿到封面 provider；引擎负责 delete。
+    if (qmlEngine)
+        qmlEngine->addImageProvider(QStringLiteral("cover"), new CoverProvider);
+
+    if (jsEngine)
+        jsEngine->setObjectOwnership(controller, QJSEngine::CppOwnership);
+    return controller;
+}
+
+qint64 PlayerController::position() const
+{
+    if (m_currentIndex < 0 || m_playlist->availabilityAt(m_currentIndex) != PlaylistModel::Available)
+        return 0;
+    return m_player->position();
+}
+
+qint64 PlayerController::duration() const
+{
+    if (m_currentIndex < 0 || m_playlist->availabilityAt(m_currentIndex) != PlaylistModel::Available)
+        return 0;
+    return m_player->duration();
+}
+
 QString PlayerController::positionText() const { return formatTime(position()); }
 QString PlayerController::durationText() const { return formatTime(duration()); }
-bool PlayerController::isPlaying() const { return m_player->playbackState() == QMediaPlayer::PlayingState; }
-float PlayerController::volume() const { return m_audioOutput->volume(); }
-QString PlayerController::errorString() const { return m_player->errorString(); }
-int PlayerController::playbackMode() const { return m_playbackMode; }
 
-bool PlayerController::currentFavorite() const
+bool PlayerController::isPlaying() const
 {
-    return m_currentIndex >= 0 && m_currentIndex < m_playlist->count()
-        && m_favorites.contains(favoriteKey(m_playlist->urlAt(m_currentIndex)));
+    return m_player->playbackState() == QMediaPlayer::PlayingState;
 }
+
+float PlayerController::volume() const { return m_audioOutput->volume(); }
+bool PlayerController::isMuted() const { return m_audioOutput->isMuted(); }
 
 QString PlayerController::title() const
 {
-    const QString t = m_player->metaData().value(QMediaMetaData::Title).toString();
-    return t.isEmpty() ? m_player->source().fileName() : t;
+    if (m_currentIndex < 0)
+        return {};
+    if (m_playlist->availabilityAt(m_currentIndex) != PlaylistModel::Available)
+        return m_playlist->titleAt(m_currentIndex);
+
+    const QString tagTitle = m_player->metaData().value(QMediaMetaData::Title).toString();
+    return tagTitle.isEmpty() ? m_player->source().fileName() : tagTitle;
 }
 
 QString PlayerController::artist() const
 {
-    // ffmpeg 后端通常不填 Author：按 轨艺人 -> 专辑艺人 的顺序取第一个非空，无则留空
     const QMediaMetaData md = m_player->metaData();
-    for (auto key : { QMediaMetaData::Author, QMediaMetaData::ContributingArtist, QMediaMetaData::AlbumArtist }) {
+    for (auto key : { QMediaMetaData::Author, QMediaMetaData::ContributingArtist,
+                      QMediaMetaData::AlbumArtist }) {
         const QString value = md.stringValue(key);
         if (!value.isEmpty())
             return value;
@@ -94,27 +171,62 @@ QString PlayerController::subtitle() const
 
 QString PlayerController::coverSource() const
 {
-    const QImage cover = m_player->metaData().value(QMediaMetaData::CoverArtImage).value<QImage>();
-    if (cover.isNull())
-        return {};   // 无封面 -> QML 回退默认背景图
-    QByteArray bytes;
-    QBuffer buffer(&bytes);
-    buffer.open(QIODevice::WriteOnly);
-    cover.save(&buffer, "PNG");
-    return QStringLiteral("data:image/png;base64,") + QString::fromLatin1(bytes.toBase64());
+    if (m_coverImage.isNull())
+        return {};
+    return QStringLiteral("image://cover/%1").arg(m_coverRevision);
+}
+
+bool PlayerController::currentFavorite() const
+{
+    return m_currentIndex >= 0 && m_currentIndex < m_playlist->count()
+        && m_favorites.contains(favoriteKey(m_playlist->urlAt(m_currentIndex)));
+}
+
+QUrl PlayerController::musicFolder() const
+{
+    const QStringList paths = QStandardPaths::standardLocations(QStandardPaths::MusicLocation);
+    return QUrl::fromLocalFile(paths.isEmpty() ? QDir::homePath() : paths.first());
 }
 
 void PlayerController::setVolume(float volume)
 {
-    m_audioOutput->setVolume(qBound(0.0f, volume, 1.0f));
+    const float bounded = qBound(0.0f, volume, 1.0f);
+    if (bounded > 0.001f)
+        m_lastAudibleVolume = bounded;
+
+    m_audioOutput->setVolume(bounded);
+    if (bounded > 0.001f && m_audioOutput->isMuted())
+        m_audioOutput->setMuted(false);
+}
+
+void PlayerController::setMuted(bool muted)
+{
+    if (muted == m_audioOutput->isMuted())
+        return;
+
+    if (!muted && volume() <= 0.001f)
+        m_audioOutput->setVolume(m_lastAudibleVolume > 0.001f ? m_lastAudibleVolume : 0.7f);
+
+    m_audioOutput->setMuted(muted);
+}
+
+void PlayerController::toggleMute()
+{
+    const bool effectivelyMuted = isMuted() || volume() <= 0.001f;
+    setMuted(!effectivelyMuted);
 }
 
 void PlayerController::setPlaybackMode(int mode)
 {
-    if (mode < RepeatOnce || mode > Shuffle || mode == m_playbackMode)
+    if (mode < RepeatOnce || mode > Shuffle)
+        mode = LoopAll;
+    if (mode == m_playbackMode)
         return;
+
     m_playbackMode = mode;
     emit playbackModeChanged();
+    if (!m_loading)
+        savePlayback();
 }
 
 void PlayerController::cyclePlaybackMode()
@@ -122,64 +234,128 @@ void PlayerController::cyclePlaybackMode()
     setPlaybackMode(m_playbackMode == Shuffle ? RepeatOnce : m_playbackMode + 1);
 }
 
-void PlayerController::toggleFavorite()
-{
-    if (m_currentIndex < 0 || m_currentIndex >= m_playlist->count())
-        return;
-    const QString key = favoriteKey(m_playlist->urlAt(m_currentIndex));
-    if (m_favorites.contains(key))
-        m_favorites.remove(key);
-    else
-        m_favorites.insert(key);
-    saveState();
-    emit currentFavoriteChanged();
-}
-
-QString PlayerController::favoriteKey(const QUrl &url)
-{
-    // 本地文件按规范化路径记忆：移除再添加、重复添加都指向同一个喜欢状态
-    return url.isLocalFile() ? QDir::cleanPath(url.toLocalFile()) : url.toString();
-}
-
 void PlayerController::play()
 {
-    if (m_playlist->count() == 0)
+    if (m_playlist->count() == 0) {
+        setError(tr("播放列表为空"));
         return;
-    if (m_currentIndex < 0)
-        setCurrentIndex(0);
+    }
+
+    m_wantPlay = true;
+    m_skipAttempts = 0;
+
+    if (m_currentIndex < 0) {
+        const int first = m_playlist->nextPlayable(-1, 1, true);
+        if (first < 0) {
+            setError(tr("没有可播放的歌曲"));
+            stop();
+            return;
+        }
+        setCurrentIndex(first);
+    } else if (m_playlist->refreshAvailability(m_currentIndex) != PlaylistModel::Available) {
+        const int next = m_playlist->nextPlayable(m_currentIndex, 1, true);
+        if (next < 0) {
+            setError(tr("当前歌曲不可播放，且没有其他可用歌曲"));
+            stop();
+            return;
+        }
+        setCurrentIndex(next);
+    }
+
+    if (m_player->source().isEmpty() && m_currentIndex >= 0)
+        m_player->setSource(m_playlist->urlAt(m_currentIndex));
+
     m_player->play();
 }
 
-void PlayerController::pause() { m_player->pause(); }
+void PlayerController::pause()
+{
+    m_wantPlay = false;
+    m_player->pause();
+}
 
 void PlayerController::togglePlay()
 {
-    if (isPlaying()) pause(); else play();
+    if (isPlaying())
+        pause();
+    else
+        play();
 }
 
-void PlayerController::stop() { m_player->stop(); }
-
-void PlayerController::seek(qint64 ms) { m_player->setPosition(ms); }
-
-void PlayerController::setCurrentIndex(int index)
+void PlayerController::stop()
 {
-    if (index < 0 || index >= m_playlist->count())
+    m_wantPlay = false;
+    m_player->stop();
+}
+
+void PlayerController::seek(qint64 ms)
+{
+    if (m_currentIndex < 0 || m_playlist->availabilityAt(m_currentIndex) != PlaylistModel::Available)
         return;
-    m_currentIndex = index;
-    m_player->setSource(m_playlist->urlAt(index));
-    emit currentIndexChanged();
+    m_player->setPosition(qMax<qint64>(0, ms));
 }
 
 void PlayerController::playAt(int index)
 {
     if (index < 0 || index >= m_playlist->count())
         return;
-    if (index == m_currentIndex && isPlaying()) {   // 点当前正在播的那首 → 暂停
-        pause();
+
+    const auto availability = m_playlist->refreshAvailability(index);
+
+    if (index == m_currentIndex && availability == PlaylistModel::Available) {
+        if (m_player->source().isEmpty())
+            m_player->setSource(m_playlist->urlAt(index));
+        if (isPlaying()) {
+            pause();
+        } else {
+            m_wantPlay = true;
+            m_player->play();
+        }
         return;
     }
+
     setCurrentIndex(index);
+    if (availability != PlaylistModel::Available) {
+        m_wantPlay = true;
+        const int next = m_playlist->nextPlayable(index, 1, true);
+        if (next < 0) {
+            setError(tr("没有可播放的歌曲"));
+            stop();
+            return;
+        }
+        setCurrentIndex(next);
+    }
+
+    m_wantPlay = true;
     m_player->play();
+}
+
+void PlayerController::setCurrentIndex(int index)
+{
+    if (index < 0 || index >= m_playlist->count())
+        return;
+
+    const auto availability = m_playlist->refreshAvailability(index);
+    if (index == m_currentIndex) {
+        if (availability == PlaylistModel::Available && m_player->source().isEmpty())
+            m_player->setSource(m_playlist->urlAt(index));
+        return;
+    }
+
+    m_currentIndex = index;
+    if (availability == PlaylistModel::Available)
+        m_player->setSource(m_playlist->urlAt(index));
+    else
+        m_player->setSource(QUrl());
+
+    // 切歌时先清掉上一首的封面，等 metadata 到达后再通过 provider 提供。
+    m_coverImage = QImage();
+    ++m_coverRevision;
+
+    emit currentIndexChanged();
+    emit metaDataChanged();
+    emit durationChanged();
+    scheduleIndexSave();
 }
 
 void PlayerController::next()
@@ -187,14 +363,16 @@ void PlayerController::next()
     const int count = m_playlist->count();
     if (count == 0)
         return;
-    const int base = qMax(m_currentIndex, 0);
-    int index;
-    if (m_playbackMode == Shuffle && count > 1) {
-        do { index = QRandomGenerator::global()->bounded(count); } while (index == m_currentIndex);
-    } else {
-        index = (base + 1) % count;      // 手动切歌始终循环
+
+    const int index = nextPlayableForMode(m_currentIndex, 1, true);
+    if (index < 0) {
+        setError(tr("没有可播放的歌曲"));
+        stop();
+        return;
     }
+
     setCurrentIndex(index);
+    m_wantPlay = true;
     m_player->play();
 }
 
@@ -203,52 +381,135 @@ void PlayerController::previous()
     const int count = m_playlist->count();
     if (count == 0)
         return;
-    const int base = qMax(m_currentIndex, 0);
-    setCurrentIndex((base - 1 + count) % count);
+
+    const int index = nextPlayableForMode(m_currentIndex, -1, true);
+    if (index < 0) {
+        setError(tr("没有可播放的歌曲"));
+        stop();
+        return;
+    }
+
+    setCurrentIndex(index);
+    m_wantPlay = true;
     m_player->play();
+}
+
+int PlayerController::nextPlayableForMode(int from, int direction, bool manual) const
+{
+    if (m_playlist->count() == 0)
+        return -1;
+
+    if (m_playbackMode == Shuffle)
+        return randomPlayableIndex(from);
+
+    if (manual)
+        return m_playlist->nextPlayable(from, direction, true);
+
+    switch (m_playbackMode) {
+    case Sequential:
+        return m_playlist->nextPlayable(from, direction, false);
+    case RepeatOnce:
+    case LoopAll:
+    default:
+        return m_playlist->nextPlayable(from, direction, true);
+    }
+}
+
+int PlayerController::randomPlayableIndex(int exclude) const
+{
+    const QList<int> candidates = m_playlist->playableIndices();
+    if (candidates.isEmpty())
+        return -1;
+    if (candidates.size() == 1)
+        return candidates.first();
+
+    for (int attempt = 0; attempt < 12; ++attempt) {
+        const int index = candidates.at(QRandomGenerator::global()->bounded(candidates.size()));
+        if (index != exclude)
+            return index;
+    }
+    // 极端情况下随机连续命中当前曲：取候选里第一个不同的。
+    for (int index : candidates) {
+        if (index != exclude)
+            return index;
+    }
+    return candidates.first();
 }
 
 void PlayerController::addFiles(const QList<QUrl> &urls)
 {
-    m_playlist->appendUrls(urls);
-    saveState();
+    const int first = m_playlist->addUrls(urls);
+
+    // 加歌不自动播放；如果还没有当前曲，选中第一首只是为了显示信息。
+    if (m_currentIndex < 0 && m_playlist->count() > 0)
+        setCurrentIndex(0);
+
+    if (first >= 0)
+        savePlaylist();
 }
 
 void PlayerController::removeAt(int index)
 {
     if (index < 0 || index >= m_playlist->count())
         return;
+
     const bool wasPlaying = isPlaying();
     const bool removingCurrent = (index == m_currentIndex);
     m_playlist->removeAt(index);
 
     if (m_playlist->count() == 0) {
-        m_currentIndex = -1;
-        emit currentIndexChanged();
-        stop();
+        clearCurrentTrack();
+        savePlaylist();
         return;
     }
+
     if (removingCurrent) {
-        // 移除的正是当前播放的那首：切到同一位置的新歌（末尾则退一格），原来在播就继续播
-        setCurrentIndex(qMin(index, m_playlist->count() - 1));
-        if (wasPlaying)
+        int next = qMin(index, m_playlist->count() - 1);
+        if (m_playlist->availabilityAt(next) != PlaylistModel::Available)
+            next = m_playlist->nextPlayable(next - 1, 1, true);
+        if (next < 0)
+            next = qMin(index, m_playlist->count() - 1);
+        setCurrentIndex(next);
+        if (wasPlaying && m_playlist->availabilityAt(next) == PlaylistModel::Available) {
+            m_wantPlay = true;
             m_player->play();
+        } else {
+            m_wantPlay = false;
+        }
     } else if (index < m_currentIndex) {
-        m_currentIndex -= 1;   // 当前歌曲索引前移，播放不中断
+        --m_currentIndex;
         emit currentIndexChanged();
     }
-    saveState();
+
+    savePlaylist();
 }
 
 void PlayerController::clearPlaylist()
 {
-    stop();
+    m_player->stop();
+    m_wantPlay = false;
     m_playlist->clear();
-    if (m_currentIndex != -1) {
-        m_currentIndex = -1;
-        emit currentIndexChanged();
-    }
-    saveState();   // 清空列表不清空喜欢集合
+    clearCurrentTrack();
+    savePlaylist();
+}
+
+void PlayerController::clearCurrentTrack()
+{
+    m_player->stop();
+    m_player->setSource(QUrl());
+    m_currentIndex = -1;
+    m_wantPlay = false;
+    m_skipAttempts = 0;
+
+    m_coverImage = QImage();
+    ++m_coverRevision;
+
+    emit currentIndexChanged();
+    emit metaDataChanged();
+    emit durationChanged();
+    emit positionChanged();
+    emit currentFavoriteChanged();
+    clearError();
 }
 
 void PlayerController::handleEndOfMedia()
@@ -258,115 +519,241 @@ void PlayerController::handleEndOfMedia()
         stop();
         return;
     }
-    switch (m_playbackMode) {
-    case RepeatOnce:
+
+    const bool currentPlayable =
+        m_playlist->availabilityAt(m_currentIndex) == PlaylistModel::Available;
+
+    if (m_playbackMode == RepeatOnce && currentPlayable) {
         m_player->setPosition(0);
         m_player->play();
         return;
+    }
+
+    int next = -1;
+    switch (m_playbackMode) {
     case Sequential:
-        if (m_currentIndex + 1 >= count) {   // 顺序播放到末尾就停
-            stop();
-            return;
-        }
-        setCurrentIndex(m_currentIndex + 1);
+        next = m_playlist->nextPlayable(m_currentIndex, 1, false);
         break;
     case LoopAll:
-        setCurrentIndex((qMax(m_currentIndex, 0) + 1) % count);
+    case RepeatOnce:
+        next = m_playlist->nextPlayable(m_currentIndex, 1, true);
         break;
     case Shuffle:
-        setCurrentIndex(count > 1 ? QRandomGenerator::global()->bounded(count) : m_currentIndex);
+        next = randomPlayableIndex(m_currentIndex);
         break;
     }
+
+    if (next < 0) {
+        stop();
+        return;
+    }
+
+    setCurrentIndex(next);
+    m_wantPlay = true;
     m_player->play();
 }
 
-void PlayerController::handleError()
+void PlayerController::handleMediaError(QMediaPlayer::Error error, const QString &message)
 {
-    // 对应旧 QML 的 onError：坏文件直接移出列表，然后继续播
-    if (m_currentIndex < 0) {
-        stop();
+    Q_UNUSED(error)
+
+    // clearCurrentTrack()/stop() 可能让后端异步报“Immediate exit requested”；
+    // 没有当前曲目时不要把它当成用户可见错误。
+    if (m_currentIndex < 0 || m_player->source().isEmpty())
         return;
-    }
-    const bool wasPlaying = isPlaying();
-    m_playlist->removeAt(m_currentIndex);
-    if (m_playlist->count() == 0) {
-        m_currentIndex = -1;
-        emit currentIndexChanged();
-        stop();
+
+    const QString source = (m_currentIndex >= 0 && m_currentIndex < m_playlist->count())
+        ? m_playlist->urlAt(m_currentIndex).toString()
+        : QStringLiteral("<no source>");
+
+    if (m_currentIndex >= 0)
+        m_playlist->setAvailability(m_currentIndex, PlaylistModel::Unplayable);
+
+    setError(message.isEmpty() ? tr("无法播放：%1").arg(source)
+                               : tr("无法播放：%1\n%2").arg(source, message));
+    qWarning().noquote() << "Playback error:" << source << message;
+    m_player->stop();
+
+    // 启动恢复/用户暂停时只标记，不自动跳；避免打开播放器就批量“清理”。
+    if (!m_wantPlay)
         return;
+
+    if (!advanceAfterError()) {
+        m_wantPlay = false;
+        m_player->stop();
     }
-    setCurrentIndex(qMin(m_currentIndex, m_playlist->count() - 1));
-    if (wasPlaying)   // 启动恢复探测到坏文件时只移除，不自动播放
-        m_player->play();
 }
 
-QString PlayerController::formatTime(qint64 ms)
+bool PlayerController::advanceAfterError()
 {
-    const qint64 totalSeconds = qMax<qint64>(ms, 0) / 1000;
-    return QStringLiteral("%1:%2")
-        .arg(totalSeconds / 60, 2, 10, QLatin1Char('0'))
-        .arg(totalSeconds % 60, 2, 10, QLatin1Char('0'));
+    const int count = m_playlist->count();
+    if (count == 0)
+        return false;
+
+    ++m_skipAttempts;
+    if (m_skipAttempts > count)
+        return false;
+
+    int next = -1;
+    switch (m_playbackMode) {
+    case Sequential:
+        next = m_playlist->nextPlayable(m_currentIndex, 1, false);
+        break;
+    case Shuffle:
+        next = randomPlayableIndex(m_currentIndex);
+        break;
+    case LoopAll:
+    case RepeatOnce:
+        next = m_playlist->nextPlayable(m_currentIndex, 1, true);
+        break;
+    }
+
+    if (next < 0)
+        return false;
+
+    setCurrentIndex(next);
+    m_player->play();
+    return true;
 }
 
-void PlayerController::loadState()
+void PlayerController::refreshCurrentMetadata()
 {
-    QSettings settings;   // org/app 名在 main.cpp 设置；键位兼容旧 Qt5 版配置
+    refreshCover();
+    emit metaDataChanged();
+}
 
-    const QStringList favoriteKeys = settings.value(QStringLiteral("favorites/urls")).toStringList();
-    for (const QString &key : favoriteKeys) {
-        if (!key.isEmpty())
-            m_favorites.insert(key);
-    }
+void PlayerController::refreshCover()
+{
+    const QImage cover = m_player->metaData().value(QMediaMetaData::CoverArtImage).value<QImage>();
+    if (cover == m_coverImage)
+        return;
+    m_coverImage = cover;
+    ++m_coverRevision;
+}
 
-    // 恢复列表：已不存在的本地文件直接丢弃（与“坏文件自动移出”一致），当前索引随之重映射
-    const QStringList savedUrls = settings.value(QStringLiteral("playlist/urls")).toStringList();
-    const int savedIndex = settings.value(QStringLiteral("playlist/currentIndex"), -1).toInt();
-    QList<QUrl> restored;
-    int restoredIndex = -1;
-    int removedBefore = 0;
-    for (int i = 0; i < savedUrls.size(); ++i) {
-        const QUrl url(savedUrls.at(i));
-        const bool usable = url.isLocalFile() ? QFileInfo::exists(url.toLocalFile())
-                                              : (url.isValid() && !url.isRelative());
-        if (usable) {
-            if (i == savedIndex)
-                restoredIndex = restored.size();
-            restored.append(url);
-        } else if (i < savedIndex) {
-            ++removedBefore;
-        }
-    }
-    // 当前歌本身被丢弃时，落到它后面第一首幸存的歌
-    if (restoredIndex < 0 && savedIndex >= 0 && !restored.isEmpty())
-        restoredIndex = qMin(savedIndex - removedBefore, restored.size() - 1);
-    m_playlist->appendUrls(restored);
+void PlayerController::toggleFavorite()
+{
+    if (m_currentIndex < 0 || m_currentIndex >= m_playlist->count())
+        return;
 
-    // 先恢复音量再恢复模式：setPlaybackMode 可能触发 playbackModeChanged -> saveState，
-    // 若音量尚未恢复会把默认音量写回配置、覆盖存档值
-    setVolume(settings.value(QStringLiteral("playback/volume"), 0.7f).toFloat());
-    setPlaybackMode(settings.value(QStringLiteral("playback/loopMode"), LoopAll).toInt());
+    const QString key = favoriteKey(m_playlist->urlAt(m_currentIndex));
+    if (m_favorites.contains(key))
+        m_favorites.remove(key);
+    else
+        m_favorites.insert(key);
 
-    if (restoredIndex >= 0)
-        setCurrentIndex(restoredIndex);   // 只加载源，不播放
+    saveFavorites();
     emit currentFavoriteChanged();
 }
 
-void PlayerController::saveState()
+void PlayerController::scheduleIndexSave()
 {
-    QSettings settings;
+    if (m_loading)
+        return;
+    m_indexSaveTimer.start();
+}
+
+void PlayerController::savePlaylist()
+{
+    if (m_loading)
+        return;
 
     QStringList urls;
     urls.reserve(m_playlist->count());
     for (int i = 0; i < m_playlist->count(); ++i)
         urls.append(m_playlist->urlAt(i).toString());
-    settings.setValue(QStringLiteral("playlist/urls"), urls);
-    settings.setValue(QStringLiteral("playlist/currentIndex"), m_currentIndex);
+    m_settings.savePlaylist(urls, m_currentIndex);
+}
+
+void PlayerController::saveFavorites()
+{
+    if (m_loading)
+        return;
 
     QStringList favorites = m_favorites.values();
-    favorites.sort();   // 稳定顺序，配置文件不抖动
-    settings.setValue(QStringLiteral("favorites/urls"), favorites);
+    favorites.sort();
+    m_settings.saveFavorites(favorites);
+}
 
-    settings.setValue(QStringLiteral("playback/loopMode"), m_playbackMode);
-    settings.setValue(QStringLiteral("playback/volume"), volume());
-    settings.sync();
+void PlayerController::savePlayback()
+{
+    if (m_loading)
+        return;
+    m_settings.savePlayback(m_playbackMode, volume(), isMuted());
+}
+
+void PlayerController::saveAll()
+{
+    m_indexSaveTimer.stop();
+    savePlaylist();
+    saveFavorites();
+    savePlayback();
+    m_settings.sync();
+}
+
+void PlayerController::loadState()
+{
+    m_loading = true;
+
+    const SettingsStore::Snapshot state = m_settings.load();
+
+    QList<QUrl> urls;
+    urls.reserve(state.urls.size());
+    for (const QString &value : state.urls) {
+        const QUrl url(value);
+        if (url.isValid())
+            urls.append(url);
+    }
+    m_playlist->addUrls(urls);
+
+    setVolume(static_cast<float>(state.volume));
+    setMuted(state.muted);
+    setPlaybackMode(state.loopMode);
+
+    if (m_playlist->count() > 0 && state.currentIndex >= 0) {
+        const int index = qBound(0, state.currentIndex, m_playlist->count() - 1);
+        setCurrentIndex(index);
+    }
+
+    m_loading = false;
+    emit currentFavoriteChanged();
+}
+
+void PlayerController::setError(const QString &message)
+{
+    if (m_lastError == message)
+        return;
+    m_lastError = message;
+    emit lastErrorChanged();
+}
+
+void PlayerController::clearError()
+{
+    if (m_lastError.isEmpty())
+        return;
+    m_lastError.clear();
+    emit lastErrorChanged();
+}
+
+QString PlayerController::formatTime(qint64 ms)
+{
+    const qint64 totalSeconds = qMax<qint64>(ms, 0) / 1000;
+    const qint64 hours = totalSeconds / 3600;
+    const qint64 minutes = (totalSeconds % 3600) / 60;
+    const qint64 seconds = totalSeconds % 60;
+
+    if (hours > 0) {
+        return QStringLiteral("%1:%2:%3")
+            .arg(hours)
+            .arg(minutes, 2, 10, QLatin1Char('0'))
+            .arg(seconds, 2, 10, QLatin1Char('0'));
+    }
+    return QStringLiteral("%1:%2")
+        .arg(minutes, 2, 10, QLatin1Char('0'))
+        .arg(seconds, 2, 10, QLatin1Char('0'));
+}
+
+QString PlayerController::favoriteKey(const QUrl &url)
+{
+    return url.isLocalFile() ? QDir::cleanPath(url.toLocalFile()) : url.toString();
 }

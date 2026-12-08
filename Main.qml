@@ -1,4 +1,7 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
+import QtQuick.Window
 import QtQuick.Controls
 import Qt.labs.platform
 
@@ -7,25 +10,54 @@ import "./common" as Common
 
 ApplicationWindow {
     id: mainWindow
+
     visible: true
     flags: Qt.FramelessWindowHint | Qt.Window
     width: 450
     height: 500
+    minimumWidth: 450
+    maximumWidth: 450
+    minimumHeight: 500
+    maximumHeight: 500
     title: qsTr("Valley Player")
     color: "transparent"
 
-    // 打开播放列表
+    // 播放列表的显示状态；不再用 StackView 做两态切换。
+    property bool playlistOpen: false
+    property bool forceQuit: false
+    property bool trayEnabled: true
+    property bool trayAvailable: false
+    readonly property bool canHideToTray: trayAvailable
+
     function openPlaylist() {
-        if (stackView.depth === 1)
-            stackView.push(playlistView)
+        playlistOpen = true
     }
 
-    // 打开/关闭播放列表
     function togglePlaylist() {
-        if (stackView.depth > 1)
-            stackView.pop()
-        else
-            stackView.push(playlistView)
+        playlistOpen = !playlistOpen
+    }
+
+    function toggleWindow() {
+        if (mainWindow.visible && mainWindow.visibility !== Window.Minimized) {
+            mainWindow.hide()
+        } else {
+            mainWindow.showNormal()
+            mainWindow.raise()
+            mainWindow.requestActivate()
+        }
+    }
+
+    onPlaylistOpenChanged: {
+        if (playlistOpen)
+            Qt.callLater(playlistView.ensureCurrentVisible)
+    }
+
+    // 有可用托盘时关闭 = 隐藏；没有托盘时按正常关闭退出。
+    onClosing: function(close) {
+        if (canHideToTray && !forceQuit) {
+            close.accepted = false
+            mainWindow.hide()
+        }
     }
 
     Common.TitleBar {
@@ -33,11 +65,13 @@ ApplicationWindow {
         anchors.top: parent.top
         anchors.left: parent.left
         width: parent.width
-        height: 30
-        showPlaylistActions: stackView.depth > 1
+        height: Theme.titleBarHeight
+        showPlaylistActions: mainWindow.playlistOpen
+        onClearPlaylistRequested: clearDialog.open()
+        onMinimizeRequested: mainWindow.showMinimized()
+        onCloseRequested: mainWindow.close()
     }
 
-    // 标题栏以下的原有内容，整体下移 30px
     Item {
         id: content
         anchors.top: titleBar.bottom
@@ -46,74 +80,141 @@ ApplicationWindow {
         anchors.bottom: parent.bottom
 
         Rectangle {
-            id: secBg
             anchors.fill: parent
             color: "transparent"
+
             Rectangle {
                 id: topArea
                 anchors.top: parent.top
                 anchors.left: parent.left
                 width: parent.width
-                height: 240
+                height: Theme.coverHeight
 
-                // 封面：始终在最底层，播放列表打开时原地虚化
                 Common.TopBar {
                     id: cover
-                    blurred: stackView.depth > 1
+                    blurred: mainWindow.playlistOpen
                 }
 
-                // 只负责播放列表的显示/隐藏，淡入淡出，封面保持不动
-                StackView {
-                    id: stackView
+                Item {
+                    id: playlistLayer
                     anchors.fill: parent
-                    // StackView 不允许 pop 掉最后一个 item，所以留一个空底页：
-                    // depth 1 = 列表关闭，depth 2 = 列表打开
-                    initialItem: Item {}
+                    opacity: mainWindow.playlistOpen ? 1 : 0
+                    visible: opacity > 0.01
+                    enabled: mainWindow.playlistOpen
 
-                    pushEnter: Transition {
-                        OpacityAnimator {
-                            from: 0
-                            to: 1
+                    Behavior on opacity {
+                        NumberAnimation {
                             duration: 200
                         }
                     }
-                    popExit: Transition {
-                        OpacityAnimator {
-                            from: 1
-                            to: 0
-                            duration: 200
-                        }
+
+                    PlayListView {
+                        id: playlistView
+                        anchors.fill: parent
                     }
                 }
+            }
 
-                // 常驻实例（不是 Component）：pop 后不会被销毁，滚动位置保留
-                Common.PlayListView {
-                    id: playlistView
-                    visible: false
-                }
+            Common.ControlBar {
+                id: controlBar
+                onOpenPlaylistRequested: mainWindow.openPlaylist()
+                onTogglePlaylistRequested: mainWindow.togglePlaylist()
             }
         }
 
-        Common.ControlBar {
-            id: controlBar
+        Toast {
+            id: errorToast
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 8
         }
     }
 
-    // 托盘设置
-    SystemTrayIcon {
-        id: trayAera
-        visible: true
-        icon.source: "qrc:/img/img/Play.svg"
-        onActivated: {
-            mainWindow.show()
-            mainWindow.raise()
-            mainWindow.requestActivate()
-        }
+    ConfirmDialog {
+        id: clearDialog
+        title: qsTr("清空播放列表")
+        message: qsTr("确定要清空整个播放列表吗？此操作不可撤销。")
+        onAccepted: Player.clearPlaylist()
+    }
 
-        menu: Menu {
-            MenuItem {
-                text: qsTr("Quit")
-                onTriggered: Qt.quit()
+    Connections {
+        target: Player
+        function onLastErrorChanged() {
+            if (Player.lastError.length > 0)
+                errorToast.show(Player.lastError)
+        }
+    }
+
+    Shortcut {
+        sequence: "Space"
+        onActivated: Player.togglePlay()
+    }
+
+    Shortcut {
+        sequence: "Esc"
+        onActivated: {
+            if (mainWindow.playlistOpen)
+                mainWindow.playlistOpen = false
+            else if (mainWindow.canHideToTray)
+                mainWindow.hide()
+        }
+    }
+
+    Shortcut {
+        sequence: "Ctrl+Q"
+        onActivated: {
+            mainWindow.forceQuit = true
+            Qt.quit()
+        }
+    }
+
+    Loader {
+        id: trayLoader
+        active: mainWindow.trayEnabled
+
+        sourceComponent: SystemTrayIcon {
+            id: trayIcon
+            visible: true
+            icon.source: "qrc:/img/img/Play.svg"
+            Component.onCompleted: mainWindow.trayAvailable = available
+            onActivated: mainWindow.toggleWindow()
+
+            menu: Menu {
+                MenuItem {
+                    text: mainWindow.visible ? qsTr("隐藏窗口") : qsTr("显示窗口")
+                    onTriggered: mainWindow.toggleWindow()
+                }
+
+                MenuSeparator {
+                }
+
+                MenuItem {
+                    text: Player.playing ? qsTr("暂停") : qsTr("播放")
+                    onTriggered: Player.togglePlay()
+                }
+
+                MenuItem {
+                    text: qsTr("上一首")
+                    enabled: Player.playlist.count > 0
+                    onTriggered: Player.previous()
+                }
+
+                MenuItem {
+                    text: qsTr("下一首")
+                    enabled: Player.playlist.count > 0
+                    onTriggered: Player.next()
+                }
+
+                MenuSeparator {
+                }
+
+                MenuItem {
+                    text: qsTr("退出")
+                    onTriggered: {
+                        mainWindow.forceQuit = true
+                        Qt.quit()
+                    }
+                }
             }
         }
     }

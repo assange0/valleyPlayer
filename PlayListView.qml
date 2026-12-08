@@ -1,33 +1,38 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
-
 import ValleyPlayer
 
-// 播放列表
+// 播放列表：常驻实例，只由 Main 的播放列表层控制显隐/透明度。
 Rectangle {
-    // 不用 anchors.fill：push 后几何归 StackView 管，锚定几何会报 conflicting anchors；
-    // 常驻时 parent=topArea、push 后 parent=StackView contentItem，两者同尺寸
-    width: parent ? parent.width : 0
-    height: parent ? parent.height : 0
-    // 深色半透明遮罩：把任意亮度的虚化封面压到中暗，保证浅字可读；随列表淡入淡出
-    color: "#80000000"
+    id: root
 
-    // 歌曲列表
+    anchors.fill: parent
+    color: Theme.overlay
+
+    function ensureCurrentVisible() {
+        if (Player.playlist.count > 0 && Player.currentIndex >= 0)
+            listView.positionViewAtIndex(Player.currentIndex, ListView.Contain)
+    }
+
     ListView {
-        id: playlistView
+        id: listView
         anchors.fill: parent
-        focus: true
-        // 不裁剪的话，滚动时行会画出视图边界、盖到标题栏上
-        clip: true
         model: Player.playlist
         currentIndex: Player.currentIndex
+        clip: true
+        focus: false
         highlightFollowsCurrentItem: false
+
         highlight: Rectangle {
-            width: playlistView.width
-            height: 30
+            width: listView.width
+            height: Theme.rowHeight
             color: "#33ffffff"
             radius: 5
-            y: playlistView.currentItem ? playlistView.currentItem.y : 0
+            visible: listView.currentItem !== null
+            y: listView.currentItem ? listView.currentItem.y : 0
+
             Behavior on y {
                 SpringAnimation {
                     spring: 3
@@ -35,51 +40,42 @@ Rectangle {
                 }
             }
         }
-        delegate: ItemDelegate {
-            id: row
-            width: playlistView.width
-            height: 30
-            hoverEnabled: true
-            // 不用样式自带的背景（按下/获得焦点时整行会变成浅色），保持透明
-            background: Rectangle {
-                color: "transparent"
-            }
 
-            Text {
-                font.pixelSize: 14
-                color: "#eeeeee"
-                anchors.verticalCenter: parent.verticalCenter
-                anchors.left: parent.left
-                anchors.leftMargin: 15
-                font.family: {
-                    "Droid Sans"
-                    "Noto Sans CJK SC"
-                    "微软雅黑"
-                }
-                text: model.title
-            }
-
-            // 悬停时显示的移除按钮，点击只移除这一首
-            Image {
-                id: removeBtn
-                anchors.right: parent.right
-                anchors.rightMargin: 12
-                anchors.verticalCenter: parent.verticalCenter
-                width: 18
-                height: 18
-                source: "qrc:/img/img/Close.svg"
-                visible: row.hovered
-
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: Player.removeAt(index)
-                }
-            }
-
-            onClicked: Player.playAt(index)
+        delegate: PlaylistRow {
         }
 
         ScrollIndicator.vertical: ScrollIndicator {
         }
     }
+
+    Column {
+        anchors.centerIn: parent
+        spacing: 6
+        visible: Player.playlist.count === 0
+
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: qsTr("播放列表为空")
+            color: Theme.rowText
+            font.family: Theme.fontFamily
+            font.pixelSize: 15
+        }
+
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: qsTr("点击 + 添加音乐")
+            color: Theme.rowMuted
+            font.family: Theme.fontFamily
+            font.pixelSize: 12
+        }
+    }
+
+    Connections {
+        target: Player
+        function onCurrentIndexChanged() {
+            Qt.callLater(root.ensureCurrentVisible)
+        }
+    }
+
+    Component.onCompleted: ensureCurrentVisible()
 }

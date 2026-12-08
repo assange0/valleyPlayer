@@ -1,23 +1,30 @@
 import QtQuick
 import QtQuick.Controls
-
 import ValleyPlayer
 
-// 无边框窗口标题栏：拖拽区 + 播放列表操作 + 最小化/关闭
+/*
+ * 无边框标题栏：拖拽区 + 播放列表操作 + 最小化/关闭。
+ * 不再直接访问 mainWindow；所有窗口操作通过信号交给 Main。
+ */
 Rectangle {
     id: titleBar
 
-    // 由 Main.qml 传入：只有在播放列表页才显示"移除/清空"
+    signal clearPlaylistRequested
+    signal minimizeRequested
+    signal closeRequested
+
     property bool showPlaylistActions: false
 
-    color: "#202020"
-    topLeftRadius: 10
-    topRightRadius: 10
+    color: Theme.titleBar
+    topLeftRadius: Theme.radius
+    topRightRadius: Theme.radius
 
-    // 拖拽窗口：交给系统窗口管理器（X11 / Wayland 都适用）
     DragHandler {
         target: null
-        onActiveChanged: if (active) mainWindow.startSystemMove()
+        onActiveChanged: {
+            if (active && Window.window)
+                Window.window.startSystemMove()
+        }
     }
 
     Label {
@@ -25,33 +32,9 @@ Rectangle {
         anchors.leftMargin: 12
         anchors.verticalCenter: parent.verticalCenter
         text: qsTr("Valley Player")
-        color: "#dddddd"
-        font.pointSize: 10
-    }
-
-    // 标题栏按钮（Qt6 内联组件，避免 4 份重复代码）
-    component IconButton: Rectangle {
-        id: button
-        property string iconSource: ""
-        signal triggered
-
-        width: 24
-        height: 24
-        radius: 3
-        color: "transparent"
-
-        Image {
-            anchors.fill: parent
-            source: button.iconSource
-        }
-
-        MouseArea {
-            anchors.fill: parent
-            hoverEnabled: true
-            onEntered: button.color = "#40ffffff"
-            onExited: button.color = "transparent"
-            onClicked: button.triggered()
-        }
+        color: Theme.titleText
+        font.family: Theme.fontFamily
+        font.pointSize: Theme.fontTitleBarPoint
     }
 
     Row {
@@ -61,19 +44,28 @@ Rectangle {
         spacing: 4
 
         IconButton {
+            buttonSize: Theme.titleButtonSize
+            iconSize: Theme.titleButtonSize
             iconSource: "qrc:/img/img/Trash.svg"
+            tooltip: qsTr("清空播放列表")
             visible: titleBar.showPlaylistActions
-            onTriggered: Player.clearPlaylist()
+            onClicked: titleBar.clearPlaylistRequested()
         }
 
         IconButton {
+            buttonSize: Theme.titleButtonSize
+            iconSize: Theme.titleButtonSize
             iconSource: "qrc:/img/img/Minimize.svg"
-            onTriggered: mainWindow.showMinimized()
+            tooltip: qsTr("最小化")
+            onClicked: titleBar.minimizeRequested()
         }
 
         IconButton {
+            buttonSize: Theme.titleButtonSize
+            iconSize: Theme.titleButtonSize
             iconSource: "qrc:/img/img/Close.svg"
-            onTriggered: mainWindow.close()
+            tooltip: qsTr("关闭")
+            onClicked: titleBar.closeRequested()
         }
     }
 }

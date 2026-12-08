@@ -19,7 +19,6 @@
         <file>img/Next.svg</file>
         <file>img/Pause.svg</file>
         <file>img/Trash.svg</file>
-        <file>img/Minus.svg</file>
         <file>img/Close.svg</file>
     </qresource>
 </RCC>
