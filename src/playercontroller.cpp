@@ -718,6 +718,13 @@ void PlayerController::loadState()
 
     const SettingsStore::Snapshot state = m_settings.load();
 
+    // 收藏是独立于播放列表的持久化集合；重构时这里漏掉过，导致喜欢
+    // 状态在重启后丢失，并在退出时被空的 m_favorites 覆盖。
+    for (const QString &key : state.favorites) {
+        if (!key.isEmpty())
+            m_favorites.insert(key);
+    }
+
     QList<QUrl> urls;
     urls.reserve(state.urls.size());
     for (const QString &value : state.urls) {

@@ -35,7 +35,7 @@ void TestState::initTestCase()
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_dir.path());
     QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, m_dir.path());
 
-    m_validPath = QDir(m_dir.path()).filePath(QStringLiteral("valid.wav"));
+    m_validPath = QDir(m_dir.path()).filePath(QStringLiteral("valid track.wav"));
     QFile valid(m_validPath);
     QVERIFY(valid.open(QIODevice::WriteOnly));
     valid.write("not real audio");
@@ -48,6 +48,8 @@ void TestState::initTestCase()
                       QStringList{QUrl::fromLocalFile(missingPath).toString(),
                                   QUrl::fromLocalFile(m_validPath).toString()});
     settings.setValue(QStringLiteral("playlist/currentIndex"), 1);
+    settings.setValue(QStringLiteral("favorites/urls"),
+                      QStringList{QDir::cleanPath(m_validPath)});
     settings.sync();
 }
 
@@ -58,6 +60,7 @@ void TestState::restoredMissingTrackIsKept()
     QCOMPARE(player->playlist()->availabilityAt(0), PlaylistModel::Missing);
     QCOMPARE(player->currentIndex(), 1);
     QCOMPARE(player->isPlaying(), false);
+    QVERIFY(player->currentFavorite());
 
     // 缺失条目仍可通过索引访问，说明它没有被静默删除。
     QVERIFY(!player->playlist()->urlAt(0).isEmpty());
