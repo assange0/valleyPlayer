@@ -120,14 +120,15 @@ ApplicationWindow {
                 onOpenPlaylistRequested: mainWindow.openPlaylist()
                 onTogglePlaylistRequested: mainWindow.togglePlaylist()
             }
+
+            Toast {
+                id: errorToast
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: controlBar.top
+                anchors.bottomMargin: 8
+            }
         }
 
-        Toast {
-            id: errorToast
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.bottom: parent.bottom
-            anchors.bottomMargin: 8
-        }
     }
 
     ConfirmDialog {
@@ -181,7 +182,7 @@ ApplicationWindow {
 
             menu: Menu {
                 MenuItem {
-                    text: mainWindow.visible ? qsTr("隐藏窗口") : qsTr("显示窗口")
+                    text: (mainWindow.visible && mainWindow.visibility !== Window.Minimized) ? qsTr("隐藏窗口") : qsTr("显示窗口")
                     onTriggered: mainWindow.toggleWindow()
                 }
 
