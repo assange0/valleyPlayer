@@ -12,12 +12,14 @@ Rectangle {
     signal clearPlaylistRequested
     signal minimizeRequested
     signal closeRequested
+    signal toggleMaximizeRequested
 
     property bool showPlaylistActions: false
+    property bool maximized: false
 
     color: Theme.titleBar
-    topLeftRadius: Theme.radius
-    topRightRadius: Theme.radius
+    topLeftRadius: maximized ? 0 : Theme.radius
+    topRightRadius: maximized ? 0 : Theme.radius
 
     DragHandler {
         target: null
@@ -25,6 +27,11 @@ Rectangle {
             if (active && Window.window)
                 Window.window.startSystemMove()
         }
+    }
+
+    TapHandler {
+        acceptedButtons: Qt.LeftButton
+        onDoubleTapped: titleBar.toggleMaximizeRequested()
     }
 
     Label {

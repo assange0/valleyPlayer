@@ -6,6 +6,7 @@
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QSettings>
+#include <QSize>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -55,6 +56,16 @@ int main(int argc, char *argv[])
     QStringList arguments = QCoreApplication::arguments();
     const bool useUserConfig = arguments.removeAll(QStringLiteral("--user-config")) > 0;
 
+    QSize requestedSize;
+    const int sizeIndex = arguments.indexOf(QStringLiteral("--size"));
+    if (sizeIndex >= 0 && sizeIndex + 1 < arguments.size()) {
+        const QStringList parts = arguments.at(sizeIndex + 1).split(QLatin1Char('x'));
+        if (parts.size() == 2)
+            requestedSize = QSize(parts.at(0).toInt(), parts.at(1).toInt());
+        arguments.removeAt(sizeIndex + 1);
+        arguments.removeAt(sizeIndex);
+    }
+
     if (useUserConfig) {
         // 复制现有配置到临时目录，既能截到真实封面/歌单，又不会改用户配置。
         QSettings source;
@@ -83,6 +94,8 @@ int main(int argc, char *argv[])
     if (!window)
         return 1;
     window->setProperty("trayEnabled", false);
+    if (requestedSize.isValid())
+        window->resize(requestedSize);
 
     auto *player = PlayerController::instance();
     if (!useUserConfig) {

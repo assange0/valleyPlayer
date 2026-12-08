@@ -30,7 +30,6 @@ QtObject {
 
     // 尺寸
     readonly property int titleBarHeight: 30
-    readonly property int coverHeight: 240
     readonly property int controlBarHeight: 230
     readonly property int infoHeight: 109
     readonly property int sideWidth: 140

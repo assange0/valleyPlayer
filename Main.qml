@@ -16,11 +16,11 @@ ApplicationWindow {
     width: 450
     height: 500
     minimumWidth: 450
-    maximumWidth: 450
     minimumHeight: 500
-    maximumHeight: 500
     title: qsTr("Valley Player")
     color: "transparent"
+
+    readonly property bool maximized: visibility === Window.Maximized
 
     // 播放列表的显示状态；不再用 StackView 做两态切换。
     property bool playlistOpen: false
@@ -66,10 +66,17 @@ ApplicationWindow {
         anchors.left: parent.left
         width: parent.width
         height: Theme.titleBarHeight
+        maximized: mainWindow.maximized
         showPlaylistActions: mainWindow.playlistOpen
         onClearPlaylistRequested: clearDialog.open()
         onMinimizeRequested: mainWindow.showMinimized()
         onCloseRequested: mainWindow.close()
+        onToggleMaximizeRequested: {
+            if (mainWindow.visibility === Window.Maximized)
+                mainWindow.showNormal()
+            else
+                mainWindow.showMaximized()
+        }
     }
 
     Item {
@@ -87,8 +94,8 @@ ApplicationWindow {
                 id: topArea
                 anchors.top: parent.top
                 anchors.left: parent.left
-                width: parent.width
-                height: Theme.coverHeight
+                anchors.right: parent.right
+                anchors.bottom: controlBar.top
 
                 Common.TopBar {
                     id: cover
@@ -117,6 +124,7 @@ ApplicationWindow {
 
             Common.ControlBar {
                 id: controlBar
+                maximized: mainWindow.maximized
                 onOpenPlaylistRequested: mainWindow.openPlaylist()
                 onTogglePlaylistRequested: mainWindow.togglePlaylist()
             }
@@ -166,6 +174,103 @@ ApplicationWindow {
         onActivated: {
             mainWindow.forceQuit = true
             Qt.quit()
+        }
+    }
+
+    // 无边框窗口的边缘缩放；最大化时禁用。
+    Item {
+        id: resizeHandles
+        anchors.fill: parent
+        z: 1000
+        visible: !mainWindow.maximized
+
+        MouseArea {
+            anchors.left: parent.left
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            width: 4
+            hoverEnabled: true
+            cursorShape: Qt.SizeHorCursor
+            acceptedButtons: Qt.LeftButton
+            preventStealing: true
+            onPressed: if (Window.window) Window.window.startSystemResize(Qt.LeftEdge)
+        }
+        MouseArea {
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            width: 4
+            hoverEnabled: true
+            cursorShape: Qt.SizeHorCursor
+            acceptedButtons: Qt.LeftButton
+            preventStealing: true
+            onPressed: if (Window.window) Window.window.startSystemResize(Qt.RightEdge)
+        }
+        MouseArea {
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: parent.right
+            height: 4
+            hoverEnabled: true
+            cursorShape: Qt.SizeVerCursor
+            acceptedButtons: Qt.LeftButton
+            preventStealing: true
+            onPressed: if (Window.window) Window.window.startSystemResize(Qt.TopEdge)
+        }
+        MouseArea {
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
+            height: 4
+            hoverEnabled: true
+            cursorShape: Qt.SizeVerCursor
+            acceptedButtons: Qt.LeftButton
+            preventStealing: true
+            onPressed: if (Window.window) Window.window.startSystemResize(Qt.BottomEdge)
+        }
+        MouseArea {
+            anchors.left: parent.left
+            anchors.top: parent.top
+            width: 6
+            height: 6
+            hoverEnabled: true
+            cursorShape: Qt.SizeFDiagCursor
+            acceptedButtons: Qt.LeftButton
+            preventStealing: true
+            onPressed: if (Window.window) Window.window.startSystemResize(Qt.TopLeftCorner)
+        }
+        MouseArea {
+            anchors.right: parent.right
+            anchors.top: parent.top
+            width: 6
+            height: 6
+            hoverEnabled: true
+            cursorShape: Qt.SizeBDiagCursor
+            acceptedButtons: Qt.LeftButton
+            preventStealing: true
+            onPressed: if (Window.window) Window.window.startSystemResize(Qt.TopRightCorner)
+        }
+        MouseArea {
+            anchors.left: parent.left
+            anchors.bottom: parent.bottom
+            width: 6
+            height: 6
+            hoverEnabled: true
+            cursorShape: Qt.SizeBDiagCursor
+            acceptedButtons: Qt.LeftButton
+            preventStealing: true
+            onPressed: if (Window.window) Window.window.startSystemResize(Qt.BottomLeftCorner)
+        }
+        MouseArea {
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            width: 6
+            height: 6
+            hoverEnabled: true
+            cursorShape: Qt.SizeFDiagCursor
+            acceptedButtons: Qt.LeftButton
+            preventStealing: true
+            onPressed: if (Window.window) Window.window.startSystemResize(Qt.BottomRightCorner)
         }
     }
 

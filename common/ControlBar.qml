@@ -13,12 +13,14 @@ Rectangle {
     signal openPlaylistRequested
     signal togglePlaylistRequested
 
+    property bool maximized: false
+
     anchors.bottom: parent.bottom
     anchors.left: parent.left
     width: parent.width
     height: Theme.controlBarHeight
     color: Theme.panel
-    radius: Theme.radius
+    radius: maximized ? 0 : Theme.radius
 
     // ---- 歌曲信息 ----
     Rectangle {
@@ -180,7 +182,9 @@ Rectangle {
         height: Theme.infoHeight
 
         TransportBar {
-            anchors.fill: parent
+            anchors.centerIn: parent
+            width: Math.min(parent.width, 170)
+            height: parent.height
         }
     }
 
