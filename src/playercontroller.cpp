@@ -157,7 +157,7 @@ QString PlayerController::title() const
         return m_playlist->titleAt(m_currentIndex);
 
     const QString tagTitle = m_player->metaData().value(QMediaMetaData::Title).toString();
-    return tagTitle.isEmpty() ? m_player->source().fileName() : tagTitle;
+    return tagTitle.isEmpty() ? NameParser::displayTitle(m_player->source()) : tagTitle;
 }
 
 QString PlayerController::artist() const

@@ -3,10 +3,20 @@
 set -euo pipefail
 
 build_dir="${1:-build/dev}"
-qmllint_bin="${QMLLINT:-qmllint6}"
+qmllint_bin="${QMLLINT:-}"
 
-if ! command -v "$qmllint_bin" >/dev/null 2>&1; then
-    echo "qmllint6 not found; set QMLLINT to the Qt 6 qmllint binary" >&2
+if [[ -z "$qmllint_bin" ]]; then
+    # openSUSE 同时提供 Qt5 的 qmllint；优先 Qt6 专用名字。
+    for candidate in qmllint6 qmllint; do
+        if command -v "$candidate" >/dev/null 2>&1; then
+            qmllint_bin="$candidate"
+            break
+        fi
+    done
+fi
+
+if [[ -z "$qmllint_bin" ]] || ! command -v "$qmllint_bin" >/dev/null 2>&1; then
+    echo "Qt 6 qmllint not found; set QMLLINT to the binary" >&2
     exit 1
 fi
 
