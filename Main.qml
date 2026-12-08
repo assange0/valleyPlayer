@@ -66,6 +66,7 @@ ApplicationWindow {
         anchors.left: parent.left
         width: parent.width
         height: Theme.titleBarHeight
+        window: mainWindow
         maximized: mainWindow.maximized
         showPlaylistActions: mainWindow.playlistOpen
         onClearPlaylistRequested: clearDialog.open()
@@ -286,6 +287,13 @@ ApplicationWindow {
             onActivated: mainWindow.toggleWindow()
 
             menu: Menu {
+                // Qt.labs.platform 在没有原生 Menu 实现的环境默认 visible=true，
+                // 会在启动时弹出一个挡住标题栏的菜单；托盘菜单应由右键触发。
+                // 用 onCompleted 关闭而不是绑定 visible:false，避免影响后续 open()。
+                id: trayMenu
+                objectName: "trayMenu"
+                Component.onCompleted: visible = false
+
                 MenuItem {
                     text: (mainWindow.visible && mainWindow.visibility !== Window.Minimized) ? qsTr("隐藏窗口") : qsTr("显示窗口")
                     onTriggered: mainWindow.toggleWindow()

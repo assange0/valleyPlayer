@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 import QtQuick.Controls
 import ValleyPlayer
 
@@ -16,16 +17,20 @@ Rectangle {
 
     property bool showPlaylistActions: false
     property bool maximized: false
+    property Window window: null
+
+    readonly property bool dragging: dragHandler.active
 
     color: Theme.titleBar
     topLeftRadius: maximized ? 0 : Theme.radius
     topRightRadius: maximized ? 0 : Theme.radius
 
     DragHandler {
+        id: dragHandler
         target: null
         onActiveChanged: {
-            if (active && Window.window)
-                Window.window.startSystemMove()
+            if (active && titleBar.window)
+                titleBar.window.startSystemMove()
         }
     }
 

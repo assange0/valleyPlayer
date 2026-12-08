@@ -59,6 +59,7 @@ CMakeLists.txt.user*
 
 # ========================
 # Qt Creator / IDE
+.qtcreator/
 # ========================
 *.autosave
 *.qmlproject.user
