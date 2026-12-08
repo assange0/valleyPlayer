@@ -2,6 +2,7 @@
 
 #include "coverprovider.h"
 #include "nameparser.h"
+#include "looppolicy.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -13,6 +14,24 @@
 #include <QVariant>
 #include <QDebug>
 
+namespace {
+
+LoopPolicy::Mode policyMode(int mode)
+{
+    switch (mode) {
+    case PlayerController::Sequential:
+        return LoopPolicy::Mode::Sequential;
+    case PlayerController::RepeatOnce:
+        return LoopPolicy::Mode::RepeatOnce;
+    case PlayerController::Shuffle:
+        return LoopPolicy::Mode::Shuffle;
+    case PlayerController::LoopAll:
+    default:
+        return LoopPolicy::Mode::LoopAll;
+    }
+}
+
+} // namespace
 
 PlayerController::PlayerController(QObject *parent)
     : QObject(parent)
@@ -402,17 +421,19 @@ int PlayerController::nextPlayableForMode(int from, int direction, bool manual) 
     if (m_playbackMode == Shuffle)
         return randomPlayableIndex(from);
 
-    if (manual)
-        return m_playlist->nextPlayable(from, direction, true);
+    const auto mode = policyMode(m_playbackMode);
+    const int candidate = direction >= 0
+        ? LoopPolicy::nextIndex(mode, from, m_playlist->count(), manual)
+        : LoopPolicy::previousIndex(mode, from, m_playlist->count(), manual);
 
-    switch (m_playbackMode) {
-    case Sequential:
-        return m_playlist->nextPlayable(from, direction, false);
-    case RepeatOnce:
-    case LoopAll:
-    default:
-        return m_playlist->nextPlayable(from, direction, true);
-    }
+    if (candidate < 0)
+        return -1;
+    if (m_playlist->availabilityAt(candidate) == PlaylistModel::Available)
+        return candidate;
+
+    const bool wrap = manual || m_playbackMode == LoopAll || m_playbackMode == RepeatOnce;
+    return m_playlist->nextPlayable(candidate - (direction >= 0 ? 1 : -1),
+                                    direction, wrap);
 }
 
 int PlayerController::randomPlayableIndex(int exclude) const
@@ -570,7 +591,7 @@ void PlayerController::handleMediaError(QMediaPlayer::Error error, const QString
         m_playlist->setAvailability(m_currentIndex, PlaylistModel::Unplayable);
 
     setError(message.isEmpty() ? tr("无法播放：%1").arg(source)
-                               : tr("无法播放：%1\n%2").arg(source, message));
+                               : tr("无法播放：%1 - %2").arg(source, message));
     qWarning().noquote() << "Playback error:" << source << message;
     m_player->stop();
 
