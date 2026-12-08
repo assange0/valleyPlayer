@@ -79,7 +79,8 @@ Thumbs.db
 *.bak
 core
 core.*
-*.app          # macOS 应用包（如果不想提交可保留）
+# macOS 应用包（如果不想提交可保留）
+*.app
 *.exe
 *.dSYM/
 .qtc_clangd/
