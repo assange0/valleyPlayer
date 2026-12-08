@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg
+   height="48"
+   width="48"
+   viewBox="0 0 48 48"
+   version="1.1"
+   id="svg1"
+   sodipodi:docname="List.svg"
+   inkscape:version="1.4.4 (unknown)"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <defs
+     id="defs1" />
+  <sodipodi:namedview
+     id="namedview1"
+     pagecolor="#ffffff"
+     bordercolor="#000000"
+     borderopacity="0.25"
+     inkscape:showpageshadow="2"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1"
+     inkscape:zoom="24.875"
+     inkscape:cx="23.979899"
+     inkscape:cy="24.020101"
+     inkscape:window-width="2560"
+     inkscape:window-height="1404"
+     inkscape:window-x="0"
+     inkscape:window-y="0"
+     inkscape:window-maximized="1"
+     inkscape:current-layer="svg1" />
+  <g
+     id="g1"
+     transform="matrix(1.1538462,0,0,1.1538462,-3.6923082,-3.6919953)"
+     style="stroke-width:0.753623;stroke-dasharray:none">
+    <path
+       id="path1"
+       transform="matrix(0.8125,0,0,0.8125,11,15.060062)"
+       fill="#a2a2a2"
+       d="M 8.6620483,17.699996 H 32 v 3.416019 H 8.6620483 Z M 2.6040039,16.805007 c 1.4349976,0 2.6019898,1.170013 2.6019898,2.605989 0,1.440005 -1.1669922,2.595004 -2.6019898,2.595004 C 1.1640015,22.006 0,20.851001 0,19.410996 0,17.97502 1.1640015,16.805007 2.6040039,16.805007 Z M 8.6620483,8.984993 H 32 v 3.416018 H 8.6620483 Z M 2.6040039,8.0849981 c 1.4349976,0 2.6019898,1.1650095 2.6019898,2.6050129 0,1.440004 -1.1669922,2.600986 -2.6019898,2.600986 C 1.1640015,13.290997 0,12.130015 0,10.690011 0,9.2500076 1.1640015,8.0849981 2.6040039,8.0849981 Z M 8.6620483,0.82498215 H 32 V 4.2410006 H 8.6620483 Z M 2.6040039,0 c 1.4349976,1.6889317e-8 2.6019898,1.1600046 2.6019898,2.6049824 0,1.436006 -1.1669922,2.6010155 -2.6019898,2.6010155 C 1.1640015,5.2059979 0,4.0409884 0,2.6049824 0,1.1600046 1.1640015,1.6889317e-8 2.6040039,0 Z"
+       style="stroke-width:0.927536;stroke-dasharray:none" />
+  </g>
+</svg>

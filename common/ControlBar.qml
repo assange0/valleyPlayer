@@ -82,7 +82,7 @@ Rectangle {
             Image {
                 id: loveMusic
                 anchors.fill: parent
-                source: Player.currentFavorite ? "qrc:/img/img/love.png" : "qrc:/img/img/heart.png"
+                source: Player.currentFavorite ? "qrc:/img/img/Love.svg" : "qrc:/img/img/Heart.svg"
                 MouseArea {
                     anchors.fill: parent
                     hoverEnabled: true
@@ -119,7 +119,7 @@ Rectangle {
             Image {
                 id: folderIcons
                 anchors.fill: parent
-                source: "qrc:/img/img/folderAdd.png"
+                source: "qrc:/img/img/Folder-Add.svg"
                 MouseArea {
                     anchors.fill: parent
                     hoverEnabled: true
@@ -150,12 +150,12 @@ Rectangle {
                 anchors.fill: parent
                 source: {
                     switch (Player.playbackMode) {
-                    case 1: return "qrc:/img/img/repeat.png"   // 单曲循环
-                    case 2: return "qrc:/img/img/list.png"     // 顺序播放
-                    case 3: return "qrc:/img/img/loop.png"     // 列表循环
-                    case 4: return "qrc:/img/img/shuffle.png"  // 随机播放
+                    case 1: return "qrc:/img/img/Loop.svg"   // 单曲循环
+                    case 2: return "qrc:/img/img/ListLoop.svg"     // 顺序播放
+                    case 3: return "qrc:/img/img/Sequential.svg"     // 列表循环
+                    case 4: return "qrc:/img/img/Shuffle.svg"  // 随机播放
                     }
-                    return "qrc:/img/img/loop.png"
+                    return "qrc:/img/img/Loop.svg"
                 }
                 MouseArea {
                     anchors.fill: parent
@@ -204,9 +204,9 @@ Rectangle {
                     width: 32
                     height: 32
                     anchors.centerIn: parent
-                    source: Player.volume > 0.6 ? "qrc:/img/img/volumHigh.png"
-                            : Player.volume > 0 ? "qrc:/img/img/volumeLow.png"
-                            : "qrc:/img/img/volumeMute.png"
+                    source: Player.volume > 0.6 ? "qrc:/img/img/Volume-High.svg"
+                            : Player.volume > 0 ? "qrc:/img/img/Volume-Low.svg"
+                            : "qrc:/img/img/Volume-Mute.svg"
 
                     MouseArea {
                         anchors.fill: parent
@@ -333,7 +333,7 @@ Rectangle {
 
             Image {
                 id: playListIcon
-                source: "qrc:/img/img/window.png"
+                source: "qrc:/img/img/List.svg"
                 anchors.fill: parent
                 MouseArea {
                     anchors.fill: parent
@@ -377,7 +377,7 @@ Rectangle {
                 Image {
                     id: previousIcon
                     anchors.fill: parent
-                    source: "qrc:/img/img/previous.png"
+                    source: "qrc:/img/img/Previous.svg"
                     MouseArea {
                         anchors.fill: parent
                         hoverEnabled: true
@@ -434,7 +434,7 @@ Rectangle {
                         anchors.centerIn: parent
                         width: 30
                         height: 30
-                        source: Player.playing ? "qrc:/img/img/pause.png" : "qrc:/img/img/play.png"
+                        source: Player.playing ? "qrc:/img/img/Pause.svg" : "qrc:/img/img/Play.svg"
 
                         MouseArea {
                             anchors.fill: parent
@@ -471,7 +471,7 @@ Rectangle {
                 Image {
                     id: nextIcon
                     anchors.fill: parent
-                    source: "qrc:/img/img/next.png"
+                    source: "qrc:/img/img/Next.svg"
                     MouseArea {
                         anchors.fill: parent
                         hoverEnabled: true
@@ -497,7 +497,7 @@ Rectangle {
 
         text: Player.positionText
         font.family: "Arial"
-        font.pointSize: 8
+        font.pointSize: 9
     }
     // 右端时间
     Label {
@@ -510,7 +510,7 @@ Rectangle {
 
         text: Player.durationText
         font.family: "Arial"
-        font.pointSize: 8
+        font.pointSize: 9
     }
 
     TimeBar {

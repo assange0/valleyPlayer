@@ -67,7 +67,7 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 width: 18
                 height: 18
-                source: "qrc:/img/img/close.png"
+                source: "qrc:/img/img/Close.svg"
                 visible: row.hovered
 
                 MouseArea {

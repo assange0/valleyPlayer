@@ -111,7 +111,7 @@ void PlayerController::setVolume(float volume)
 
 void PlayerController::setPlaybackMode(int mode)
 {
-    if (mode < RepeatOne || mode > Shuffle || mode == m_playbackMode)
+    if (mode < RepeatOnce || mode > Shuffle || mode == m_playbackMode)
         return;
     m_playbackMode = mode;
     emit playbackModeChanged();
@@ -119,7 +119,7 @@ void PlayerController::setPlaybackMode(int mode)
 
 void PlayerController::cyclePlaybackMode()
 {
-    setPlaybackMode(m_playbackMode == Shuffle ? RepeatOne : m_playbackMode + 1);
+    setPlaybackMode(m_playbackMode == Shuffle ? RepeatOnce : m_playbackMode + 1);
 }
 
 void PlayerController::toggleFavorite()
@@ -259,7 +259,7 @@ void PlayerController::handleEndOfMedia()
         return;
     }
     switch (m_playbackMode) {
-    case RepeatOne:
+    case RepeatOnce:
         m_player->setPosition(0);
         m_player->play();
         return;

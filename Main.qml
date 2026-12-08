@@ -87,7 +87,7 @@ ApplicationWindow {
                 }
 
                 // 常驻实例（不是 Component）：pop 后不会被销毁，滚动位置保留
-                PlayListView {
+                Common.PlayListView {
                     id: playlistView
                     visible: false
                 }
@@ -103,7 +103,7 @@ ApplicationWindow {
     SystemTrayIcon {
         id: trayAera
         visible: true
-        icon.source: "qrc:/img/img/play.png"
+        icon.source: "qrc:/img/img/Play.svg"
         onActivated: {
             mainWindow.show()
             mainWindow.raise()

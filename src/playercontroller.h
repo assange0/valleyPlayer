@@ -36,10 +36,10 @@ class PlayerController : public QObject
 public:
     // 数值与旧 QML 中 playList.playbackMode 保持一致，图标映射逻辑不用动
     enum PlaybackMode {
-        RepeatOne  = 1,   // 单曲循环 -> repeat.png
-        Sequential = 2,   // 顺序播放 -> list.png
-        LoopAll    = 3,   // 列表循环 -> loop.png
-        Shuffle    = 4    // 随机播放 -> shuffle.png
+        RepeatOnce  = 1,   // 单曲循环 -> Loop.svg
+        Sequential = 2,   // 顺序播放 -> ListLoop.svg
+        LoopAll    = 3,   // 列表循环 -> Sequential.svg
+        Shuffle    = 4    // 随机播放 -> Shuffle.svg
     };
     Q_ENUM(PlaybackMode)
 

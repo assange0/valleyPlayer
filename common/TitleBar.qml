@@ -61,18 +61,18 @@ Rectangle {
         spacing: 4
 
         IconButton {
-            iconSource: "qrc:/img/img/trash.png"
+            iconSource: "qrc:/img/img/Trash.svg"
             visible: titleBar.showPlaylistActions
             onTriggered: Player.clearPlaylist()
         }
 
         IconButton {
-            iconSource: "qrc:/img/img/minimize.svg"
+            iconSource: "qrc:/img/img/Minimize.svg"
             onTriggered: mainWindow.showMinimized()
         }
 
         IconButton {
-            iconSource: "qrc:/img/img/close.png"
+            iconSource: "qrc:/img/img/Close.svg"
             onTriggered: mainWindow.close()
         }
     }

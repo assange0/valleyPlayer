@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg
+   height="48"
+   width="48"
+   viewBox="0 0 48 48"
+   version="1.1"
+   id="svg1"
+   sodipodi:docname="Close.svg"
+   inkscape:version="1.4.4 (unknown)"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <defs
+     id="defs1" />
+  <sodipodi:namedview
+     id="namedview1"
+     pagecolor="#ffffff"
+     bordercolor="#000000"
+     borderopacity="0.25"
+     inkscape:showpageshadow="2"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1"
+     inkscape:zoom="17.029412"
+     inkscape:cx="23.753022"
+     inkscape:cy="20.05354"
+     inkscape:window-width="2560"
+     inkscape:window-height="1404"
+     inkscape:window-x="0"
+     inkscape:window-y="0"
+     inkscape:window-maximized="1"
+     inkscape:current-layer="svg1" />
+  <g
+     id="g1"
+     transform="matrix(1.0386237,0,0,1.0384615,-0.92697015,-0.92307658)"
+     style="stroke-width:1.14697;stroke-dasharray:none">
+    <path
+       id="path1"
+       transform="matrix(0.81250005,0,0,0.81250005,11.002031,11)"
+       fill="#a2a2a2"
+       d="m 29.590818,0 c 0.616145,0 1.232409,0.23449993 1.701411,0.70349979 0.937027,0.93700031 0.937027,2.45700071 0,3.39699941 L 19.398003,15.998498 31.292229,27.892495 c 0.937027,0.937004 0.937027,2.457001 0,3.402001 -0.938002,0.937004 -2.465065,0.937004 -3.40209,0 L 15.997988,19.399499 4.1047992,31.296502 c -0.9370258,0.937996 -2.4650645,0.937996 -3.40202951,0 -0.93702625,-0.944 -0.93702625,-2.464004 0,-3.402 L 12.596934,15.998498 0.70276969,4.1024981 c -0.93702625,-0.9370003 -0.93702625,-2.4570008 0,-3.3969994 0.93696501,-0.93700028 2.46500371,-0.93700028 3.40202951,0 L 15.99695,12.597497 27.890139,0.70349979 C 28.35865,0.23449993 28.974674,0 29.590818,0 Z"
+       style="stroke-width:1.41165;stroke-dasharray:none" />
+  </g>
+</svg>
