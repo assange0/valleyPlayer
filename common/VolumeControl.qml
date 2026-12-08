@@ -56,6 +56,7 @@ Item {
                 width: 100
                 height: 20
                 anchors.centerIn: parent
+                anchors.verticalCenterOffset: -5
                 from: 0
                 to: 1
                 stepSize: 0.05

@@ -34,6 +34,6 @@ Rectangle {
         blurEnabled: true
         blur: 0.8
         blurMax: 32
-        autoPaddingEnabled: true
+        autoPaddingEnabled: false
     }
 }
