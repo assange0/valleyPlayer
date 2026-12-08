@@ -1,17 +1,19 @@
 # valleyPlayer
 
-一个基于 **Qt 6 / Qt Quick / C++** 的本地音乐播放器，无边框窗口 + 自绘标题栏，播放逻辑全部在 C++ 里，QML 只负责界面。
+一个基于 **Qt 6 / Qt Quick / C++** 的本地音乐播放器，无边框窗口 + 自绘标题栏，播放逻辑全部在 C++ 里，QML 只负责界面，是自学Qt Quick的练习项目。
 
 > 这个项目最早是 2017 年五一用 Qt 5 + QML 写的练手项目（当时的界面见 [img/screenshots.png](img/screenshots.png)），只写了一点就停了。
 > 2026 年 12 月迁移到 Qt 6：Qt 6 已经移除了 QML 的 `MediaPlayer` / `Playlist` 和 C++ 的 `QMediaPlaylist`，所以播放功能顺势全部改用 C++ 实现，构建也从 qmake 换成了 CMake。
 
 ## 界面预览
 
-> 截图待添加，建议放到 `docs/` 目录下：
->
-> - 主界面（封面，播放列表收起）—— `docs/screenshot-cover.png`
-> - 播放列表展开（背景虚化）—— `docs/screenshot-playlist.png`
-> - 列表项悬停出现移除按钮 —— `docs/screenshot-remove.png`
+主界面（封面，播放列表收起）
+
+![主界面](docs/screenshot-cover.png "封面，播放列表收起")
+
+播放列表展开（背景虚化）
+
+![播放列表展开](docs/screenshot-playlist.png "背景虚化")
 
 ## 功能
 
@@ -24,9 +26,8 @@
 - **自动切歌**：播完按当前模式自动切到下一首；无法播放的文件会自动移出列表并继续
 - **托盘**：托盘图标点击可唤起窗口，右键菜单可退出
 - **持久化**：退出再打开，播放列表（含顺序）、当前歌曲（暂停待播，不自动播放）、喜欢标记、音量、播放模式都在
-- **喜欢**：控制栏右侧红心按钮切换当前歌曲的喜欢状态（空心 `heart.png` ↔ 实心 `love.png`）；按歌曲文件路径记忆，移除再添加、清空列表都不丢失
+- **喜欢**：控制栏右侧红心按钮切换当前歌曲的喜欢状态；按歌曲文件路径记忆，移除再添加、清空列表都不丢失
 - **封面**：上半背景优先用当前歌曲的嵌入封面（`CoverArtImage`），无封面回退默认图；列表打开时照常虚化
-- **歌曲信息**：标题下副标题只显「艺人 - 专辑」，无相关信息留空
 - **标题栏**：不透明近黑 `#202020`，文字/图标对比稳定
 
 ## 目录结构
@@ -75,7 +76,7 @@ cmake --build build
 qmllint6 -I build Main.qml PlayListView.qml common/*.qml
 ```
 
-> 注意：openSUSE 上 `qmllint` 指向的是 Qt 5 版本，Qt 6 的要写 `qmllint6`。
+> 注意：本地开发环境基于openSUSE Tumbleweed，它的 `qmllint` 默认指向的是 Qt 5 版本，Qt 6 的要写 `qmllint6`。
 > 报 `import ValleyPlayer` 找不到模块属于预期（需要构建产物里的 qmldir），可以加 `--bare` 只做语法与属性检查。
 
 ## 实现要点（Qt 6 相关）
@@ -93,7 +94,6 @@ qmllint6 -I build Main.qml PlayListView.qml common/*.qml
 ## 已知问题与待办
 
 - 本机 ffmpeg 播放某些 `.ape` 文件时会时断时续（暂未处理）
-- 图标目前是旧的 PNG（`#AAAAAA` 风格），计划统一重画一套 SVG；右下角「播放列表开关」暂时还在用 `window.png`
 - 尚未实现：窗口边缘缩放（`startSystemResize`）、标题栏双击最大化
 
 ## 许可
