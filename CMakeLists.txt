@@ -7,7 +7,13 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
-option(VALLEYPLAYER_BUILD_TESTS "Build unit/integration/QML tests" ON)
+# 测试入口 scripts/headless.sh 是 POSIX shell；Windows 默认只构建应用。
+if(WIN32)
+    set(_valley_tests_default OFF)
+else()
+    set(_valley_tests_default ON)
+endif()
+option(VALLEYPLAYER_BUILD_TESTS "Build unit/integration/QML tests" ${_valley_tests_default})
 
 find_package(Qt6 6.8 REQUIRED COMPONENTS
     Core Gui Qml Quick QuickControls2 Multimedia Widgets)
@@ -17,6 +23,11 @@ if(VALLEYPLAYER_BUILD_TESTS)
 endif()
 
 qt_standard_project_setup(REQUIRES 6.8)
+
+if(MSVC)
+    # 源文件（main.cpp、tests 等）含中文注释/字符串，统一按 UTF-8 编译。
+    add_compile_options(/utf-8)
+endif()
 
 if(QT_KNOWN_POLICY_QTP0004)
     qt_policy(SET QTP0004 NEW)
@@ -49,7 +60,12 @@ target_link_libraries(valleyPlayer_core PUBLIC
     Qt6::Multimedia
 )
 target_include_directories(valleyPlayer_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_compile_options(valleyPlayer_core PRIVATE -Wall -Wextra -Wpedantic)
+if(MSVC)
+    # MSVC 不认 -Wall/-Wextra/-Wpedantic；/utf-8 已在全局设置。
+    target_compile_options(valleyPlayer_core PRIVATE /W4)
+else()
+    target_compile_options(valleyPlayer_core PRIVATE -Wall -Wextra -Wpedantic)
+endif()
 
 # Theme.qml 是 pragma Singleton；Qt 6 生成 qmldir 还需要这个源文件属性。
 set_source_files_properties(Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
@@ -96,13 +112,38 @@ target_link_libraries(valleyPlayer PRIVATE
     Qt6::Multimedia
     Qt6::Widgets
 )
-set_target_properties(valleyPlayer PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
+set_target_properties(valleyPlayer PROPERTIES
+    QT_QML_MODULE_NO_IMPORT_SCAN TRUE
+    WIN32_EXECUTABLE TRUE
+)
 
 
 # 文档截图工具：在 Xvfb+xcb 下渲染完整 shader 效果，不抓宿主屏幕。
 qt_add_executable(screenshot_tool tools/screenshot_tool.cpp)
 target_link_libraries(screenshot_tool PRIVATE valleyPlayer_core Qt6::Quick Qt6::Gui Qt6::Widgets)
 set_target_properties(screenshot_tool PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
+
+# ---------------------------------------------------------------------------
+# 安装布局（Windows 由 CI 再调用 windeployqt 补 Qt 运行时）
+# ---------------------------------------------------------------------------
+install(TARGETS valleyPlayer
+    BUNDLE DESTINATION .
+    RUNTIME DESTINATION .
+)
+# QML 插件必须和 qmldir 同目录，不能和 exe 一起放根目录。
+install(TARGETS valleyPlayer_coreplugin
+    LIBRARY DESTINATION ValleyPlayer
+    RUNTIME DESTINATION ValleyPlayer
+)
+# 生成出来的 qmldir / QML / qmltypes；插件本身由上面的 target 规则安装。
+install(DIRECTORY "${CMAKE_BINARY_DIR}/ValleyPlayer/"
+    DESTINATION ValleyPlayer
+    FILES_MATCHING
+        PATTERN "*.qml"
+        PATTERN "qmldir"
+        PATTERN "*.qmltypes"
+)
+install(FILES README.md LICENSE DESTINATION .)
 
 # ---------------------------------------------------------------------------
 # 测试

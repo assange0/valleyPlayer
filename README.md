@@ -97,6 +97,23 @@ cmake --build --preset dev
 ./build/dev/valleyPlayer
 ```
 
+### Windows（MSVC）
+
+Windows 默认不构建测试（`scripts/headless.sh` 是 POSIX shell），构建并部署：
+
+```powershell
+cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DVALLEYPLAYER_BUILD_TESTS=OFF
+cmake --build build
+cmake --install build --prefix install
+
+# 把 Qt DLL、平台/图像插件和 QML 模块补齐
+windeployqt --release --compiler-runtime `
+    --qmldir build\ValleyPlayer `
+    --dir install install\valleyPlayer.exe
+```
+
+GitHub Actions 的 Windows 构建流程见 [.github/workflows/build-windows.yml](.github/workflows/build-windows.yml)。
+
 ### 测试与静态检查
 
 ```bash
