@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Effects
 import ValleyPlayer
 
 /* 进度条：沿用旧版细条 + 圆形 handle，修复绑定和切歌后的位置显示。 */
@@ -74,6 +75,17 @@ Slider {
         color: timeSlider.pressed ? Theme.pressed : "#ffffff"
         border.width: 1
         border.color: "#d0bfcc"
+
+        // 最初UI的时间进度条上的滑块手柄是有发光效果的，现在用Qt6的实现加回来
+        RectangularShadow {
+            anchors.fill: parent
+            z: -1
+            radius: parent.radius
+            color: "#bbbbbb"
+            blur: 5
+            spread: 1
+            offset: Qt.vector2d(0, 0)  // 居中外发光，不偏移
+        }
     }
 
     onPressedChanged: {
