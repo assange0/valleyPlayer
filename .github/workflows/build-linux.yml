@@ -1,19 +1,22 @@
 name: CI
 
 on:
-  push:
-  pull_request:
+  # push:
+    #   branches: [ master ]
+    # pull_request:
+    #   branches: [ master ]
+    workflow_dispatch:  # 支持手动触发
 
 jobs:
   linux:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
         with:
-          version: '6.8.3'
+          version: '6.10.3'
           modules: 'qtmultimedia'
           cache: true
 

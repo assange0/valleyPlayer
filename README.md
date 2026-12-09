@@ -110,7 +110,7 @@ ctest --preset dev --output-on-failure
 
 所有自动化测试都通过 `scripts/headless.sh` 启动，显式设置 `QT_QPA_PLATFORM=offscreen` 并 unset `WAYLAND_DISPLAY` / `DISPLAY`，因此不会误连宿主 Wayland。`tst_integration` 需要可用的多媒体后端；没有音频设备时会明确 `QSKIP`。
 
-### 截图
+### 自动化测试截图
 
 ```bash
 ./scripts/screenshots.sh --user-config
