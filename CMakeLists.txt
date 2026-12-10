@@ -112,8 +112,11 @@ target_link_libraries(valleyPlayer PRIVATE
     Qt6::Multimedia
     Qt6::Widgets
 )
+# 这里不能再设 QT_QML_MODULE_NO_IMPORT_SCAN：qt_generate_deploy_qml_app_script()
+# 生成的部署脚本在 install 阶段要读可执行文件的 QML import 扫描结果
+# （.qt/deploy_qml_imports/valleyPlayer.cmake），关掉扫描会直接报
+# "No QML imports information recorded for target valleyPlayer"。
 set_target_properties(valleyPlayer PROPERTIES
-    QT_QML_MODULE_NO_IMPORT_SCAN TRUE
     WIN32_EXECUTABLE TRUE
 )
 
@@ -124,25 +127,28 @@ target_link_libraries(screenshot_tool PRIVATE valleyPlayer_core Qt6::Quick Qt6::
 set_target_properties(screenshot_tool PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
 
 # ---------------------------------------------------------------------------
-# 安装布局（Windows 由 CI 再调用 windeployqt 补 Qt 运行时）
+# 安装与部署
 # ---------------------------------------------------------------------------
+# 部署脚本按 CMake 默认安装布局（GNUInstallDirs）摆放：可执行文件和 qt.conf 在
+# bin/，Qt 库在 ${CMAKE_INSTALL_LIBDIR}，Qt 插件和 QML 模块的目录取自 Qt 自身的
+# 安装布局（官方 Qt 是 plugins/ 与 qml/）。可执行文件必须装到
+# ${CMAKE_INSTALL_BINDIR}，否则读不到同目录的 qt.conf。
+# Qt 运行时、Qt 插件和 QML 模块（含 ValleyPlayer 的 qmldir 与插件）都由
+# qt_generate_deploy_qml_app_script() 生成的脚本在 install 阶段补齐，
+# 不需要再手工调用 windeployqt，也不要再单独安装 valleyPlayer_coreplugin。
 install(TARGETS valleyPlayer
     BUNDLE DESTINATION .
-    RUNTIME DESTINATION .
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
 )
-# QML 插件必须和 qmldir 同目录，不能和 exe 一起放根目录。
-install(TARGETS valleyPlayer_coreplugin
-    LIBRARY DESTINATION ValleyPlayer
-    RUNTIME DESTINATION ValleyPlayer
+qt_generate_deploy_qml_app_script(
+    TARGET valleyPlayer
+    OUTPUT_SCRIPT deploy_script
+    # 平台/静态 Qt 不支持部署运行时依赖时不要直接报错，只部署项目自己的 QML 模块。
+    NO_UNSUPPORTED_PLATFORM_ERROR
+    DEPLOY_USER_QML_MODULES_ON_UNSUPPORTED_PLATFORM
 )
-# 生成出来的 qmldir / QML / qmltypes；插件本身由上面的 target 规则安装。
-install(DIRECTORY "${CMAKE_BINARY_DIR}/ValleyPlayer/"
-    DESTINATION ValleyPlayer
-    FILES_MATCHING
-        PATTERN "*.qml"
-        PATTERN "qmldir"
-        PATTERN "*.qmltypes"
-)
+install(SCRIPT ${deploy_script})
 install(FILES README.md LICENSE DESTINATION .)
 
 # ---------------------------------------------------------------------------

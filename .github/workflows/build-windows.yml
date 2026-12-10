@@ -53,16 +53,9 @@ jobs:
       - name: Install / Deploy
         shell: pwsh
         run: |
+          # qt_generate_deploy_qml_app_script() 生成的部署脚本会自己调用
+          # windeployqt，补齐 Qt DLL、平台/图像插件（qsvg）、QML 模块和 qt.conf。
           cmake --install build --prefix "$env:GITHUB_WORKSPACE\install"
-
-          # CMake 只安装自己的 exe/QML 模块；Qt DLL、平台插件、图像插件
-          # （qsvg）、Multimedia/FFmpeg 依赖由 windeployqt 补全。
-          & "$env:QT_ROOT_DIR\bin\windeployqt.exe" `
-            --release `
-            --compiler-runtime `
-            --qmldir "$env:GITHUB_WORKSPACE\build\ValleyPlayer" `
-            --dir "$env:GITHUB_WORKSPACE\install" `
-            "$env:GITHUB_WORKSPACE\install\valleyPlayer.exe"
 
       - name: Create Zip Package
         shell: pwsh

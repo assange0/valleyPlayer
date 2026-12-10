@@ -105,14 +105,26 @@ Windows 默认不构建测试（`scripts/headless.sh` 是 POSIX shell），构�
 cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DVALLEYPLAYER_BUILD_TESTS=OFF
 cmake --build build
 cmake --install build --prefix install
-
-# 把 Qt DLL、平台/图像插件和 QML 模块补齐
-windeployqt --release --compiler-runtime `
-    --qmldir build\ValleyPlayer `
-    --dir install install\valleyPlayer.exe
 ```
 
 GitHub Actions 的 Windows 构建流程见 [.github/workflows/build-windows.yml](.github/workflows/build-windows.yml)。
+
+### 部署
+
+`cmake --install` 会执行 `qt_generate_deploy_qml_app_script()` 生成的部署脚本：Qt 运行时、Qt 插件和 QML 模块（含 `ValleyPlayer` 的 `qmldir` 与插件）都由它补齐，Windows 上脚本内部会调用 `windeployqt`，不需要再手动执行。布局跟随 CMake 默认安装目录：
+
+```
+<prefix>/bin/valleyPlayer、qt.conf
+<prefix>/<libdir>/...   Qt 库
+<prefix>/<Qt 插件目录>/...   Qt 插件（官方 Qt 是 plugins/，发行版 Qt 常见 lib64/qt6/plugins）
+<prefix>/<Qt QML 目录>/...   QML 模块（官方 Qt 是 qml/，发行版 Qt 常见 lib64/qt6/qml）
+```
+
+注意事项：
+
+- 可执行文件必须装到 `bin/`（`${CMAKE_INSTALL_BINDIR}`），否则读不到同目录的 `qt.conf`。
+- 发行版自带的 Qt 插件没有 RPATH/RUNPATH，install 会在调整插件 RPATH 时报错；可以装上 `patchelf` 后加 `-DQT_DEPLOY_USE_PATCHELF=ON`，或确认不需要改 RPATH 时加 `-DQT_DEPLOY_FORCE_ADJUST_RPATHS=OFF`。
+- Linux 上位于系统库目录的依赖默认不会被部署，所以发行版 Qt 不会被打进包内；要自包含的包请用官方 Qt 二进制，或装在非系统前缀下的 Qt。
 
 ### 测试与静态检查
 
